@@ -1,0 +1,75 @@
+{
+  "contract": 1,
+  "id": "flint.yaml",
+  "name": "YAML",
+  "version": "0.1.0",
+  "publisher": "Flint",
+  "description": "YAML in the editor: highlighting, comments, and completion, hover and schema validation through yaml-language-server.",
+  "contributes": {
+    "languages": [
+      {
+        "id": "yaml",
+        "label": "YAML",
+        "extensions": [".yaml", ".yml"],
+        "lineComment": "#",
+        "server": {
+          "candidates": [["yaml-language-server", "--stdio"]],
+          "install": "brew install yaml-language-server on macOS; on Debian/Ubuntu npm install -g yaml-language-server (apt install nodejs npm first)"
+        },
+        "grammar": {
+          "states": {
+            "start": [
+              { "regex": "(?:---|\\.\\.\\.)(?=\\s|$)", "token": "meta", "sol": true },
+              { "regex": "%[A-Za-z]+.*", "token": "meta", "sol": true },
+              { "regex": "#.*", "token": "comment" },
+              { "regex": "\"(?:[^\"\\\\]|\\\\.)*\"(?=\\s*:(?:\\s|$))", "token": "property" },
+              { "regex": "'(?:[^']|'')*'(?=\\s*:(?:\\s|$))", "token": "property" },
+              { "regex": "(?:[^\\s#,\\[\\]{}&*!|>'\"%@`:?-]|[-?:](?=\\S))(?:[^:#\\n]|:(?!\\s|$))*?(?=\\s*:(?:\\s|$))", "token": "property" },
+              { "regex": "-(?=\\s|$)|:(?=\\s|$)|\\?(?=\\s)", "token": "punctuation" },
+              { "regex": "\\[|\\{", "token": "bracket", "push": "flow" },
+              { "regex": "&[^\\s,\\[\\]{}]+|\\*[^\\s,\\[\\]{}]+", "token": "variable-2" },
+              { "regex": "![^\\s,\\[\\]{}]*", "token": "meta" },
+              { "regex": "[|>][+-]?\\d?[+-]?(?=\\s*$|\\s+#)", "token": "meta" },
+              { "regex": "\"(?=(?:[^\"\\\\]|\\\\.)*\")", "token": "string", "push": "dstring" },
+              { "regex": "\"(?:[^\"\\\\]|\\\\.)*\\\\?", "token": "string" },
+              { "regex": "'(?=(?:[^']|'')*')", "token": "string", "push": "sstring" },
+              { "regex": "'(?:[^']|'')*", "token": "string" },
+              { "regex": "(?:true|false|null|True|False|Null|TRUE|FALSE|NULL|~)(?=\\s+#|\\s*$)", "token": "atom" },
+              { "regex": "(?:[-+]?(?:\\d[\\d_]*(?:\\.\\d*)?|\\.\\d+)(?:[eE][-+]?\\d+)?|0x[0-9a-fA-F]+|0o[0-7]+|[-+]?\\.(?:inf|Inf|INF)|\\.(?:nan|NaN|NAN))(?=\\s+#|\\s*$)", "token": "number" },
+              { "regex": "(?:[^\\s#,\\[\\]{}&*!|>'\"%@`:?-]|[-?:](?=\\S))[^\\n]*?(?=\\s+#|\\s*$)", "token": "variable" }
+            ],
+            "flow": [
+              { "regex": "#.*", "token": "comment" },
+              { "regex": "[\\[{]", "token": "bracket", "push": "flow" },
+              { "regex": "[\\]}]", "token": "bracket", "pop": true },
+              { "regex": ",|:(?=\\s|$|[\\[{\"'])", "token": "punctuation" },
+              { "regex": "&[^\\s,\\[\\]{}]+|\\*[^\\s,\\[\\]{}]+", "token": "variable-2" },
+              { "regex": "![^\\s,\\[\\]{}]*", "token": "meta" },
+              { "regex": "\"(?:[^\"\\\\]|\\\\.)*\"(?=\\s*:)", "token": "property" },
+              { "regex": "'(?:[^']|'')*'(?=\\s*:)", "token": "property" },
+              { "regex": "\"(?=(?:[^\"\\\\]|\\\\.)*\")", "token": "string", "push": "dstring" },
+              { "regex": "\"(?:[^\"\\\\]|\\\\.)*\\\\?", "token": "string" },
+              { "regex": "'(?=(?:[^']|'')*')", "token": "string", "push": "sstring" },
+              { "regex": "'(?:[^']|'')*", "token": "string" },
+              { "regex": "[^\\s,\\[\\]{}:#\"'&*!|>%@`-][^,\\[\\]{}:#\\n]*?(?=\\s*:(?:\\s|$))", "token": "property" },
+              { "regex": "(?:true|false|null|True|False|Null|TRUE|FALSE|NULL|~)(?=\\s*(?:[,\\]}]|#|$))", "token": "atom" },
+              { "regex": "(?:[-+]?(?:\\d[\\d_]*(?:\\.\\d*)?|\\.\\d+)(?:[eE][-+]?\\d+)?|0x[0-9a-fA-F]+|0o[0-7]+|[-+]?\\.(?:inf|Inf|INF)|\\.(?:nan|NaN|NAN))(?=\\s*(?:[,\\]}]|#|$))", "token": "number" },
+              { "regex": "[^\\s,\\[\\]{}#\"'&*!|>%@`:?-][^,\\[\\]{}#\\n]*?(?=\\s*[,\\]}]|\\s+#|\\s*$)", "token": "variable" },
+              { "regex": "[-?:][^\\s,\\[\\]{}#]*", "token": "variable" }
+            ],
+            "dstring": [
+              { "regex": "\\\\(?:x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|.)", "token": "string-2" },
+              { "regex": "\"", "token": "string", "pop": true },
+              { "regex": "[^\"\\\\]+|\\\\", "token": "string" }
+            ],
+            "sstring": [
+              { "regex": "''", "token": "string-2" },
+              { "regex": "'", "token": "string", "pop": true },
+              { "regex": "[^']+", "token": "string" }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

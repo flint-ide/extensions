@@ -1,0 +1,84 @@
+{
+  "contract": 1,
+  "id": "flint.swift",
+  "name": "Swift",
+  "version": "0.1.0",
+  "publisher": "Flint",
+  "description": "Swift in the editor: highlighting, comments, and completion, go to definition and diagnostics through sourcekit-lsp.",
+  "contributes": {
+    "languages": [
+      {
+        "id": "swift",
+        "label": "Swift",
+        "extensions": [".swift"],
+        "lineComment": "//",
+        "blockComment": ["/*", "*/"],
+        "server": {
+          "candidates": [["sourcekit-lsp"]],
+          "install": "xcode-select --install on macOS (Xcode or the Command Line Tools include sourcekit-lsp); on Debian/Ubuntu install the Swift toolchain from swift.org/install/linux"
+        },
+        "grammar": {
+          "states": {
+            "start": [
+              { "regex": "#!.*", "token": "meta", "sol": true },
+              { "regex": "//.*", "token": "comment" },
+              { "regex": "/\\*", "token": "comment", "push": "blockComment" },
+              { "regex": "#+\"\"\"", "token": "string", "push": "multiString" },
+              { "regex": "\"\"\"", "token": "string", "push": "multiString" },
+              { "regex": "#\"(?:[^\"]|\"(?!#))*\"#", "token": "string" },
+              { "regex": "\"(?=(?:[^\"\\\\]|\\\\.)*\")", "token": "string", "push": "string" },
+              { "regex": "\"(?:[^\"\\\\]|\\\\.)*\\\\?", "token": "string" },
+              { "regex": "0[xX][0-9a-fA-F_]+(?:\\.[0-9a-fA-F_]+)?(?:[pP][+-]?\\d[\\d_]*)?|0[bB][01_]+|0[oO][0-7_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d[\\d_]*)?", "token": "number" },
+              { "regex": "@[A-Za-z_]\\w*", "token": "meta" },
+              { "regex": "#[A-Za-z_]\\w*", "token": "meta" },
+              { "regex": "\\$\\d+|\\$[A-Za-z_]\\w*", "token": "variable-2" },
+              { "regex": "`[A-Za-z_]\\w*`", "token": "variable" },
+              { "regex": "(?:class|struct|enum|protocol|actor|typealias|associatedtype|macro)\\b", "token": "keyword", "push": "defName" },
+              { "regex": "func\\b", "token": "keyword", "push": "funcName" },
+              { "regex": "(?:associatedtype|class|deinit|enum|extension|fileprivate|func|import|init|inout|internal|let|open|operator|private|precedencegroup|protocol|public|static|struct|subscript|typealias|var|actor|indirect|lazy|weak|unowned|override|final|required|convenience|mutating|nonmutating|dynamic|optional|prefix|postfix|infix|get|set|willSet|didSet|macro|nonisolated|isolated|package|consuming|borrowing|each)\\b", "token": "keyword" },
+              { "regex": "(?:break|case|catch|continue|default|defer|do|else|fallthrough|for|guard|if|in|repeat|return|throw|switch|where|while|as|await|async|any|some|is|try|throws|rethrows)\\b", "token": "keyword" },
+              { "regex": "(?:true|false|nil|self|Self|super)\\b", "token": "atom" },
+              { "regex": "(?:Int|Int8|Int16|Int32|Int64|UInt|UInt8|UInt16|UInt32|UInt64|Float|Float16|Float32|Float64|Double|Bool|String|Character|Substring|Void|Never|Any|AnyObject|AnyClass|Array|Dictionary|Set|Optional|Result|Range|ClosedRange|Data|Date|URL|UUID|Error|Codable|Decodable|Encodable|Hashable|Equatable|Comparable|Identifiable|Sendable)\\b", "token": "type" },
+              { "regex": "(?:print|debugPrint|dump|fatalError|precondition|preconditionFailure|assert|assertionFailure|min|max|abs|zip|stride|swap|readLine|type|withUnsafePointer|withCheckedContinuation|withTaskGroup)\\b", "token": "builtin" },
+              { "regex": "[A-Z]\\w*", "token": "type" },
+              { "regex": "[A-Za-z_]\\w*", "token": "variable" },
+              { "regex": "->|\\?\\?=?|\\.\\.[.<]|&&|\\|\\||<<=?|>>=?|[!=]==|[-+*/%&|^!=<>]=?|[~?]", "token": "operator" },
+              { "regex": "[()\\[\\]{}]", "token": "bracket" },
+              { "regex": "[,;.:\\\\]", "token": "punctuation" }
+            ],
+            "blockComment": [
+              { "regex": "/\\*", "token": "comment", "push": "blockComment" },
+              { "regex": "\\*/", "token": "comment", "pop": true },
+              { "regex": "[^*/]+", "token": "comment" },
+              { "regex": "[*/]", "token": "comment" }
+            ],
+            "string": [
+              { "regex": "\\\\(?:[0\\\\tnr\"']|u\\{[0-9a-fA-F]{1,8}\\})", "token": "string-2" },
+              { "regex": "\\\\\\([^()]*(?:\\([^()]*\\)[^()]*)*\\)", "token": "meta" },
+              { "regex": "\\\\.?", "token": "string-2" },
+              { "regex": "\"", "token": "string", "pop": true },
+              { "regex": "[^\"\\\\]+", "token": "string" }
+            ],
+            "multiString": [
+              { "regex": "\\\\(?:[0\\\\tnr\"']|u\\{[0-9a-fA-F]{1,8}\\})", "token": "string-2" },
+              { "regex": "\\\\\\([^()]*(?:\\([^()]*\\)[^()]*)*\\)", "token": "meta" },
+              { "regex": "\"\"\"#*", "token": "string", "pop": true },
+              { "regex": "[^\"\\\\]+|[\"\\\\]", "token": "string" }
+            ],
+            "defName": [
+              { "regex": "\\s+", "token": null },
+              { "regex": "[A-Za-z_]\\w*", "token": "def", "pop": true },
+              { "regex": ".", "token": null, "pop": true }
+            ],
+            "funcName": [
+              { "regex": "\\s+", "token": null },
+              { "regex": "[A-Za-z_]\\w*", "token": "def", "pop": true },
+              { "regex": "[-+*/%&|^!=<>~?]+", "token": "def", "pop": true },
+              { "regex": ".", "token": null, "pop": true }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

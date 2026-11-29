@@ -26,6 +26,11 @@ How extensions work, the manifest and every protocol message are documented in t
 | [`kotlin`](kotlin) | Kotlin | Kotlin files: highlighting, comments, and completion, go to definition and diagnostics through kotlin-language-server or kotlin-lsp. Data only: no program. |
 | [`lua`](lua) | Lua | Lua files: highlighting, comments, lua-language-server and Run Tests in File with busted (results for each test, from TAP). Data only: no program. |
 | [`elixir`](elixir) | Elixir | Elixir files: highlighting, comments, a language server (ElixirLS, Expert or Next LS), Debug File with ElixirLS's debug adapter and Run Tests in File with `mix test`. Data only: no program. |
+| [`swift`](swift) | Swift | Swift files: highlighting, comments, and completion, go to definition and diagnostics through sourcekit-lsp. Flint already serves Swift itself. Data only: no program. |
+| [`zig`](zig) | Zig | Zig and `.zon` files: highlighting, comments, and completion, go to definition and diagnostics through zls. Data only: no program. |
+| [`shell`](shell) | Shell | Shell scripts: highlighting, comments, and bash-language-server (with shellcheck when installed), adding `.profile` to what Flint already covers. Data only: no program. |
+| [`yaml`](yaml) | YAML | YAML files: highlighting, comments, and completion, hover and schema validation through yaml-language-server. Flint already serves YAML itself. Data only: no program. |
+| [`toml`](toml) | TOML | TOML files: highlighting, comments, and completion, hover and validation through taplo. Flint already serves TOML itself. Data only: no program. |
 | [`flint-themes`](flint-themes) | Flint Themes | Flint's own color themes: Graphite (dark stone gray with a spark of orange) and Paper (warm light). |
 | [`catppuccin`](catppuccin) | Catppuccin | Color themes: Latte, Frappé, Macchiato, Mocha. |
 | [`tokyo-night`](tokyo-night) | Tokyo Night | Color themes: Night, Storm, Day. |
