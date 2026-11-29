@@ -1,0 +1,98 @@
+{
+  "contract": 1,
+  "id": "flint.toml",
+  "name": "TOML",
+  "version": "0.1.0",
+  "publisher": "Flint",
+  "description": "TOML in the editor: highlighting, comments, and completion, hover and validation through taplo.",
+  "contributes": {
+    "languages": [
+      {
+        "id": "toml",
+        "label": "TOML",
+        "extensions": [".toml"],
+        "lineComment": "#",
+        "server": {
+          "candidates": [["taplo", "lsp", "stdio"]],
+          "install": "brew install taplo on macOS; on Debian/Ubuntu there is no apt package: cargo install taplo-cli --locked --features lsp, or a release binary from github.com/tamasfe/taplo/releases"
+        },
+        "grammar": {
+          "states": {
+            "start": [
+              { "regex": "#.*", "token": "comment" },
+              { "regex": "[ \\t]*\\[\\[?", "token": "bracket", "sol": true, "push": "table" },
+              { "regex": "[A-Za-z0-9_-]+(?=[ \\t]*[.=])", "token": "property" },
+              { "regex": "\"(?:[^\"\\\\]|\\\\.)*\"(?=[ \\t]*[.=])", "token": "property" },
+              { "regex": "'[^'\\n]*'(?=[ \\t]*[.=])", "token": "property" },
+              { "regex": "\\.", "token": "punctuation" },
+              { "regex": "=", "token": "operator", "push": "value" }
+            ],
+            "table": [
+              { "regex": "\\]\\]?", "token": "bracket", "pop": true },
+              { "regex": "#.*", "token": "comment", "pop": true },
+              { "regex": "[A-Za-z0-9_-]+", "token": "header" },
+              { "regex": "\"(?:[^\"\\\\]|\\\\.)*\"|'[^'\\n]*'", "token": "header" },
+              { "regex": "\\.", "token": "punctuation" },
+              { "regex": "[ \\t]+", "token": null }
+            ],
+            "value": [
+              { "regex": "[ \\t]+", "token": null },
+              { "regex": "#.*", "token": "comment", "pop": true },
+              { "regex": "\"\"\"", "token": "string", "next": "mlBasic" },
+              { "regex": "'''", "token": "string", "next": "mlLiteral" },
+              { "regex": "\"(?=(?:[^\"\\\\]|\\\\.)*\")", "token": "string", "next": "dstring" },
+              { "regex": "\"[^\\n]*", "token": "string", "pop": true },
+              { "regex": "'[^'\\n]*'?", "token": "string", "pop": true },
+              { "regex": "\\d{4}-\\d\\d-\\d\\d(?:[Tt ]\\d\\d:\\d\\d:\\d\\d(?:\\.\\d+)?(?:[Zz]|[+-]\\d\\d:\\d\\d)?)?|\\d\\d:\\d\\d:\\d\\d(?:\\.\\d+)?(?![\\w-])", "token": "number", "pop": true },
+              { "regex": "[+-]?(?:0x[0-9a-fA-F_]+|0o[0-7_]+|0b[01_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d[\\d_]*)?|inf|nan)(?![\\w.-])", "token": "number", "pop": true },
+              { "regex": "(?:true|false)(?![\\w-])", "token": "atom", "pop": true },
+              { "regex": "\\[", "token": "bracket", "next": "array" },
+              { "regex": "\\{", "token": "bracket", "next": "inline" },
+              { "regex": ".", "token": null, "pop": true }
+            ],
+            "array": [
+              { "regex": "\\s+", "token": null },
+              { "regex": ",", "token": "punctuation" },
+              { "regex": "\\]", "token": "bracket", "pop": true },
+              { "regex": "#.*", "token": "comment" },
+              { "regex": "\"\"\"", "token": "string", "push": "mlBasic" },
+              { "regex": "'''", "token": "string", "push": "mlLiteral" },
+              { "regex": "\"(?=(?:[^\"\\\\]|\\\\.)*\")", "token": "string", "push": "dstring" },
+              { "regex": "\"[^\\n]*", "token": "string" },
+              { "regex": "'[^'\\n]*'?", "token": "string" },
+              { "regex": "\\d{4}-\\d\\d-\\d\\d(?:[Tt ]\\d\\d:\\d\\d:\\d\\d(?:\\.\\d+)?(?:[Zz]|[+-]\\d\\d:\\d\\d)?)?|\\d\\d:\\d\\d:\\d\\d(?:\\.\\d+)?(?![\\w-])", "token": "number" },
+              { "regex": "[+-]?(?:0x[0-9a-fA-F_]+|0o[0-7_]+|0b[01_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d[\\d_]*)?|inf|nan)(?![\\w.-])", "token": "number" },
+              { "regex": "(?:true|false)(?![\\w-])", "token": "atom" },
+              { "regex": "\\[", "token": "bracket", "push": "array" },
+              { "regex": "\\{", "token": "bracket", "push": "inline" }
+            ],
+            "inline": [
+              { "regex": "\\s+", "token": null },
+              { "regex": ",", "token": "punctuation" },
+              { "regex": "\\}", "token": "bracket", "pop": true },
+              { "regex": "[A-Za-z0-9_-]+(?=[ \\t]*[.=])", "token": "property" },
+              { "regex": "\"(?:[^\"\\\\]|\\\\.)*\"(?=[ \\t]*[.=])", "token": "property" },
+              { "regex": "'[^'\\n]*'(?=[ \\t]*[.=])", "token": "property" },
+              { "regex": "\\.", "token": "punctuation" },
+              { "regex": "=", "token": "operator", "push": "value" }
+            ],
+            "dstring": [
+              { "regex": "\\\\(?:[btnfr\"\\\\]|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})", "token": "string-2" },
+              { "regex": "\"", "token": "string", "pop": true },
+              { "regex": "[^\"\\\\]+|\\\\", "token": "string" }
+            ],
+            "mlBasic": [
+              { "regex": "\\\\(?:[btnfr\"\\\\]|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})|\\\\$", "token": "string-2" },
+              { "regex": "\"{3,5}", "token": "string", "pop": true },
+              { "regex": "[^\"\\\\]+|[\"\\\\]", "token": "string" }
+            ],
+            "mlLiteral": [
+              { "regex": "'{3,5}", "token": "string", "pop": true },
+              { "regex": "[^']+|'", "token": "string" }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}
