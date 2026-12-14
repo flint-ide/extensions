@@ -1,8 +1,8 @@
 {
-  "contract": 1,
+  "contract": 2,
   "id": "flint.zig",
   "name": "Zig",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "Flint",
   "description": "Zig in the editor: highlighting, comments, and completion, go to definition and diagnostics through zls.",
   "contributes": {

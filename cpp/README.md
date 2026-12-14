@@ -5,8 +5,8 @@ C and C++ in Flint's editor: syntax highlighting, comments, and completion, hove
 | | |
 |---|---|
 | Id | `flint.cpp` |
-| Version | 0.1.0 |
-| Contract | 1 |
+| Version | 0.2.0 |
+| Contract | 2; needs a Flint with extension contract 2, not released yet (flint-ide/flint branch `claude/loving-babbage-eahu7y`, commit 5c8a198) |
 | Permissions | none |
 | Starts | never itself; the language server starts when you open a C or C++ file in a trusted folder |
 

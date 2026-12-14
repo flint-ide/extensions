@@ -1,8 +1,8 @@
 {
-  "contract": 1,
+  "contract": 2,
   "id": "flint.yaml",
   "name": "YAML",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "Flint",
   "description": "YAML in the editor: highlighting, comments, and completion, hover and schema validation through yaml-language-server.",
   "contributes": {

@@ -1,8 +1,8 @@
 {
-  "contract": 1,
+  "contract": 2,
   "id": "flint.shell",
   "name": "Shell",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "Flint",
   "description": "Shell scripts in the editor: highlighting, comments, and completion, hover and diagnostics through bash-language-server (with shellcheck when installed).",
   "contributes": {

@@ -5,8 +5,8 @@ Counts the files of your open projects by type, with the largest files of each t
 | | |
 |---|---|
 | Id | `example.stats` |
-| Version | 0.1.0 |
-| Contract | 1 |
+| Version | 0.2.0 |
+| Contract | 2; needs a Flint with extension contract 2, not released yet (flint-ide/flint branch `claude/loving-babbage-eahu7y`, commit 5c8a198) |
 | Permissions | `workspace.read` |
 | Starts | when its panel is shown, one of its commands runs, or an agent calls its tool |
 

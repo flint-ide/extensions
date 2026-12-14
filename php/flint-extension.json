@@ -1,8 +1,8 @@
 {
-  "contract": 1,
+  "contract": 2,
   "id": "flint.php",
   "name": "PHP",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "Flint",
   "description": "PHP in the editor: highlighting, comments, completion, go to definition and diagnostics through Intelephense or Phpactor, and PHPUnit for Run Tests in File.",
   "contributes": {

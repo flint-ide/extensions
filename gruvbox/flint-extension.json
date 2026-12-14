@@ -1,8 +1,8 @@
 {
-  "contract": 1,
+  "contract": 2,
   "id": "flint.gruvbox",
   "name": "Gruvbox",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "Flint",
   "description": "Gruvbox, the retro groove color scheme with warm, earthy colors: Dark and Light.",
   "contributes": {

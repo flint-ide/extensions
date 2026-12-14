@@ -1,8 +1,8 @@
 {
-  "contract": 1,
+  "contract": 2,
   "id": "flint.tokyo-night",
   "name": "Tokyo Night",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "Flint",
   "description": "Tokyo Night, a clean theme celebrating the lights of downtown Tokyo at night: Night, Storm and Day (light).",
   "contributes": {

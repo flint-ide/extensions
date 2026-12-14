@@ -14,8 +14,8 @@ import (
 
 func TestInitializeAndUnknownMethods(t *testing.T) {
 	f := newFlint(t, testDeps())
-	m := f.request("initialize", map[string]any{"contract": 1, "settings": map[string]any{"refreshSeconds": 60}})
-	if m.Error != nil || !strings.Contains(string(m.Result), `"contract":1`) {
+	m := f.request("initialize", map[string]any{"contract": 2, "settings": map[string]any{"refreshSeconds": 60}})
+	if m.Error != nil || !strings.Contains(string(m.Result), `"contract":2`) {
 		t.Fatalf("initialize = %s, %v", m.Result, m.Error)
 	}
 	f.e.mu.Lock()

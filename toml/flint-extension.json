@@ -1,8 +1,8 @@
 {
-  "contract": 1,
+  "contract": 2,
   "id": "flint.toml",
   "name": "TOML",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "Flint",
   "description": "TOML in the editor: highlighting, comments, and completion, hover and validation through taplo.",
   "contributes": {

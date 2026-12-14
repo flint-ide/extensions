@@ -5,8 +5,8 @@ Nord, an arctic, north-bluish color palette. A color theme is data: this extensi
 | | |
 |---|---|
 | Id | `flint.nord` |
-| Version | 0.1.0 |
-| Contract | 1 |
+| Version | 0.2.0 |
+| Contract | 2; needs a Flint with extension contract 2, not released yet (flint-ide/flint branch `claude/loving-babbage-eahu7y`, commit 5c8a198) |
 | Permissions | none |
 | Starts | never (no program) |
 

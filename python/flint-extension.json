@@ -1,8 +1,8 @@
 {
-  "contract": 1,
+  "contract": 2,
   "id": "flint.python",
   "name": "Python",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "Flint",
   "description": "Debug and test Python files: a debugger through debugpy and a test runner through pytest. Flint already highlights Python and runs its language server.",
   "contributes": {

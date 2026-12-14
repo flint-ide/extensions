@@ -1,8 +1,8 @@
 {
-  "contract": 1,
+  "contract": 2,
   "id": "flint.docker",
   "name": "Docker",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "Flint",
   "description": "Containers of the Docker Engine grouped by Compose project: start, stop, restart and remove them, compose up, down and pull, and terminal tabs for their logs and a shell.",
   "run": { "command": "docker-ext", "env": ["DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"] },
