@@ -1,8 +1,8 @@
 {
-  "contract": 1,
+  "contract": 2,
   "id": "flint.kotlin",
   "name": "Kotlin",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "Flint",
   "description": "Kotlin in the editor: highlighting, comments, and completion, go to definition and diagnostics through Kotlin Language Server or JetBrains' kotlin-lsp.",
   "contributes": {

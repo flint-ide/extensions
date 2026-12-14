@@ -70,8 +70,9 @@ func (e *ext) awsLogin(name string) error {
 
 // awsRefresh renews the profile's credentials without a terminal. It may wait
 // minutes for the browser (SSO), longer than a request may take, so it runs
-// on its own and tells the panel how it ended with webview/post
-// { type: "aws", profile, ok, message | error, needsInput }.
+// on its own: the panel shows it as busy, and its end is a toast, the AWS
+// status read again and view/refresh. A refresh that asked for input makes
+// the panel offer Log In (a terminal) instead.
 func (e *ext) awsRefresh(name string) error {
 	p, err := e.mustProfile(name)
 	if err != nil {
@@ -83,23 +84,31 @@ func (e *ext) awsRefresh(name string) error {
 	if _, running := e.refreshing.LoadOrStore(p.Name, true); running {
 		return nil
 	}
-	go func() {
-		defer e.refreshing.Delete(p.Name)
+	e.mu.Lock()
+	delete(e.stateLocked().needsInput, p.Name)
+	e.mu.Unlock()
+	e.refreshView()
+	e.background(func() {
 		out, err := e.aws.Refresh(context.Background(), p)
-		msg := map[string]any{"type": "aws", "profile": p.Name, "ok": err == nil}
+		e.refreshing.Delete(p.Name)
+		e.forgetAWS()
 		if err != nil {
 			log.Printf("refreshing AWS profile %s: %v", p.Name, err)
-			msg["error"] = err.Error()
-			msg["needsInput"] = strings.Contains(err.Error(), "needs input")
-		} else {
-			lines := strings.Split(strings.TrimSpace(out), "\n")
-			last := lines[len(lines)-1]
-			if last == "" {
-				last = "Credentials refreshed"
-			}
-			msg["message"] = last
+			e.mu.Lock()
+			e.stateLocked().needsInput[p.Name] = strings.Contains(err.Error(), "needs input")
+			e.mu.Unlock()
+			e.toast("error", "Refreshing "+p.Name+" failed: "+err.Error())
+			e.refreshView()
+			return
 		}
-		e.post(msg)
-	}()
+		lines := strings.Split(strings.TrimSpace(out), "\n")
+		last := lines[len(lines)-1]
+		if last == "" {
+			last = "Credentials refreshed"
+		}
+		e.toast("info", "Refreshed "+p.Name+": "+last)
+		e.tick() // the cluster login may work again; the read's end refreshes the panel
+		e.refreshView()
+	})
 	return nil
 }

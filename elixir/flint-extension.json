@@ -1,8 +1,8 @@
 {
-  "contract": 1,
+  "contract": 2,
   "id": "flint.elixir",
   "name": "Elixir",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "Flint",
   "description": "Elixir in the editor: highlighting, comments, completion and diagnostics through ElixirLS, Expert or Next LS, debugging through ElixirLS and mix test.",
   "contributes": {

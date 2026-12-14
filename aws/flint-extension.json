@@ -1,8 +1,8 @@
 {
-  "contract": 1,
+  "contract": 2,
   "id": "flint.aws",
   "name": "AWS Profiles",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "Flint",
   "description": "The AWS CLI profiles of ~/.aws with the state of their credentials: log in, refresh credentials, check who you are, and open terminals working as a profile.",
   "run": { "command": "aws-ext", "env": ["AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE", "AWS_CA_BUNDLE", "SAML2AWS_CONFIGFILE"] },

@@ -1,8 +1,8 @@
 {
-  "contract": 1,
+  "contract": 2,
   "id": "flint.csharp",
   "name": "C#",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "Flint",
   "description": "C# in the editor: highlighting, comments, and completion, go to definition and diagnostics through csharp-ls or OmniSharp.",
   "contributes": {

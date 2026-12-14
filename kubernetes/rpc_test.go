@@ -9,14 +9,14 @@ import (
 	"time"
 )
 
-// TestOverStdio drives the extension as Flint does: a webview/request for
-// logs arrives on stdin, the extension calls window/openTerminal, the test
-// answers it like Flint, and the page's request is answered.
+// TestOverStdio drives the extension as Flint does: a view/action for a
+// pod's logs arrives on stdin, the extension calls window/openTerminal, the
+// test answers it like Flint, and the view/action is answered.
 func TestOverStdio(t *testing.T) {
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	c := newConn(outW)
-	e, _ := testExt(t, &fakeCluster{})
+	e, _ := loaded(t, shopCluster()) // the kubeconfig and the namespace are read
 	e.c = c
 	go func() { _ = c.serve(inR, e.handle, e.notified) }()
 	defer inW.Close()
@@ -47,8 +47,8 @@ func TestOverStdio(t *testing.T) {
 		}
 	}
 
-	write(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "webview/request", "params": map[string]any{
-		"view": panelID, "method": "logs", "params": map[string]any{"context": "dev", "namespace": "shop", "target": "pod/web-1"},
+	write(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "view/action", "params": map[string]any{
+		"view": panelID, "item": "pod:web-1", "action": "logs",
 	}})
 	call := next()
 	if call.Method != "window/openTerminal" || !strings.Contains(string(call.Params), `"logs: web-1"`) {
@@ -60,9 +60,9 @@ func TestOverStdio(t *testing.T) {
 		t.Fatalf("answer %+v", answer)
 	}
 
-	// An error from Flint (no terminal permission, say) reaches the page.
-	write(map[string]any{"jsonrpc": "2.0", "id": 2, "method": "webview/request", "params": map[string]any{
-		"view": panelID, "method": "logs", "params": map[string]any{"context": "dev", "namespace": "shop", "target": "pod/web-1"},
+	// An error from Flint (no terminal permission, say) is the answer (a toast).
+	write(map[string]any{"jsonrpc": "2.0", "id": 2, "method": "view/action", "params": map[string]any{
+		"view": panelID, "item": "pod:web-1", "action": "logs",
 	}})
 	call = next()
 	write(map[string]any{"jsonrpc": "2.0", "id": json.RawMessage(call.ID), "error": map[string]any{"code": -32001, "message": "permission denied"}})

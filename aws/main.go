@@ -160,7 +160,7 @@ func (e *ext) handle(method string, params json.RawMessage) (any, error) {
 		e.mu.Lock()
 		e.settings = p.Settings
 		e.mu.Unlock()
-		return map[string]any{"contract": 1, "capabilities": map[string]any{}}, nil
+		return map[string]any{"contract": 2, "capabilities": map[string]any{}}, nil
 	case "shutdown":
 		e.stop()
 		return nil, nil

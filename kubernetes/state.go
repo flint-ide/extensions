@@ -11,9 +11,8 @@ import (
 )
 
 // What the panel remembers between launches: the context shown, each
-// context's namespace and the view (Flint's built-in panel keeps the same in
-// localStorage, which a sandboxed frame doesn't have). It is a file in the
-// extension's data folder.
+// context's namespace and the view. It is a file in the extension's data
+// folder, written when the user changes one of them in the toolbar.
 
 const (
 	stateFile      = "state.json"
@@ -62,17 +61,14 @@ func loadState(dir string) uiState {
 	return s.clean()
 }
 
-func saveState(dir string, raw json.RawMessage) error {
-	if len(raw) == 0 || len(raw) > maxStateBytes {
-		return errors.New("saveState needs a state of at most 64 KiB")
-	}
-	var s uiState
-	if err := json.Unmarshal(raw, &s); err != nil {
-		return &rpcError{Code: -32602, Message: "invalid state: " + err.Error()}
-	}
+// saveState remembers the panel's choices (cleaned first).
+func saveState(dir string, s uiState) error {
 	data, err := json.Marshal(s.clean())
 	if err != nil {
 		return err
+	}
+	if len(data) > maxStateBytes {
+		return errors.New("the panel's state is larger than 64 KiB")
 	}
 	if err := os.MkdirAll(dir, stateFolderMod); err != nil {
 		return err

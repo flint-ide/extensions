@@ -1,8 +1,8 @@
 {
-  "contract": 1,
+  "contract": 2,
   "id": "flint.nord",
   "name": "Nord",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "Flint",
   "description": "Nord, an arctic, north-bluish color palette.",
   "contributes": {

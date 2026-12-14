@@ -18,8 +18,20 @@ type fakeCluster struct {
 	contexts []kube.Context
 	ov       kube.Overview
 	err      error
+	ovErr    error         // Overview's own error
+	nsErr    error         // Namespaces' own error (listing forbidden)
+	gate     chan struct{} // when set, Overview and actions wait for it
 	diag     string
 	asked    []string
+}
+
+func (f *fakeCluster) wait() {
+	f.mu.Lock()
+	g := f.gate
+	f.mu.Unlock()
+	if g != nil {
+		<-g
+	}
 }
 
 func (f *fakeCluster) note(s string) {
@@ -40,14 +52,22 @@ func (f *fakeCluster) Contexts(context.Context) ([]kube.Context, error) {
 }
 func (f *fakeCluster) Namespaces(_ context.Context, c string) ([]string, error) {
 	f.note("namespaces " + c)
+	if f.nsErr != nil {
+		return nil, f.nsErr
+	}
 	return []string{"default", "shop"}, f.err
 }
 func (f *fakeCluster) Overview(_ context.Context, c, ns string) (kube.Overview, error) {
 	f.note("overview " + c + "/" + ns)
+	f.wait()
+	if f.ovErr != nil {
+		return kube.Overview{}, f.ovErr
+	}
 	return f.ov, f.err
 }
 func (f *fakeCluster) RolloutRestart(_ context.Context, c, ns, kind, name string) error {
 	f.note("restart " + c + "/" + ns + " " + kind + "/" + name)
+	f.wait()
 	return f.err
 }
 func (f *fakeCluster) RolloutUndo(_ context.Context, c, ns, kind, name string) error {
@@ -83,30 +103,64 @@ type fakeFlint struct {
 	calls   []sent
 	notes   []sent
 	callErr error
-	posted  chan json.RawMessage
+	// answer is the user's choice in window/showMessageRequest ("" cancels).
+	answer string
 }
 
-func newFakeFlint() *fakeFlint { return &fakeFlint{posted: make(chan json.RawMessage, 16)} }
+func newFakeFlint() *fakeFlint { return &fakeFlint{} }
 
 func raw(v any) json.RawMessage {
 	data, _ := json.Marshal(v)
 	return data
 }
 
-func (f *fakeFlint) call(method string, params, _ any) error {
+func (f *fakeFlint) call(method string, params, result any) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, sent{method, raw(params)})
-	return f.callErr
+	if f.callErr != nil {
+		return f.callErr
+	}
+	if method == "window/showMessageRequest" && result != nil {
+		answer := map[string]any{}
+		if f.answer != "" {
+			answer["action"] = f.answer
+		}
+		return json.Unmarshal(raw(answer), result)
+	}
+	return nil
 }
 
 func (f *fakeFlint) notify(method string, params any) {
 	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.notes = append(f.notes, sent{method, raw(params)})
-	f.mu.Unlock()
-	if method == "webview/post" {
-		f.posted <- raw(params)
+}
+
+// notified is the params of every notification of method sent so far.
+func (f *fakeFlint) notified(method string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for _, n := range f.notes {
+		if n.method == method {
+			out = append(out, string(n.params))
+		}
 	}
+	return out
+}
+
+// called is the params of every call of method made so far.
+func (f *fakeFlint) called(method string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for _, c := range f.calls {
+		if c.method == method {
+			out = append(out, string(c.params))
+		}
+	}
+	return out
 }
 
 // lastCall is the last call's params decoded into v.
@@ -155,7 +209,7 @@ func testExt(t *testing.T, k *fakeCluster) (*ext, *fakeFlint) {
 	}
 	e.profiles = func() ([]awsprof.Profile, error) {
 		return []awsprof.Profile{
-			{Name: "dev", Kind: awsprof.KindSSO, Status: awsprof.StatusExpired, Region: "eu-central-1", Login: []string{"aws", "sso", "login", "--profile", "dev"}, Refreshable: true},
+			{Name: "dev", Kind: awsprof.KindSSO, Status: awsprof.StatusExpired, ExpiresAt: "2020-01-01T00:00:00Z", Region: "eu-central-1", Login: []string{"aws", "sso", "login", "--profile", "dev"}, Refreshable: true},
 			{Name: "keys", Kind: awsprof.KindKeys, Status: awsprof.StatusStatic},
 		}, nil
 	}
@@ -163,9 +217,38 @@ func testExt(t *testing.T, k *fakeCluster) (*ext, *fakeFlint) {
 	return e, f
 }
 
-// webview sends a webview/request from the panel as Flint does.
-func webview(e *ext, method string, params any) (any, error) {
-	return e.handle("webview/request", raw(map[string]any{"view": panelID, "method": method, "params": params}))
+// resolve answers view/resolve for the panel and decodes the view model.
+func resolve(t *testing.T, e *ext) viewModel {
+	t.Helper()
+	res, err := e.handle("view/resolve", raw(map[string]any{"view": panelID}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v viewModel
+	if err := json.Unmarshal(res.(json.RawMessage), &v); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+// viewAction sends view/action for the panel as Flint does; value is set
+// for a toolbar control with a value.
+func viewAction(e *ext, item, act string, value ...string) error {
+	p := map[string]any{"view": panelID, "item": item, "action": act}
+	if len(value) > 0 {
+		p["value"] = value[0]
+	}
+	_, err := e.handle("view/action", raw(p))
+	return err
+}
+
+// loaded is an extension whose kubeconfig and shown namespace are read.
+func loaded(t *testing.T, k *fakeCluster) (*ext, *fakeFlint) {
+	t.Helper()
+	e, f := testExt(t, k)
+	resolve(t, e)
+	e.wg.Wait()
+	return e, f
 }
 
 var errBoom = errors.New("boom")

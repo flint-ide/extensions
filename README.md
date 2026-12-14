@@ -1,6 +1,8 @@
 # Flint extensions
 
-Extensions for [Flint](https://github.com/flint-ide/flint). An extension is a separate program, in any language, that talks to Flint over JSON-RPC 2.0 on stdin and stdout. It can add commands, sidebar panels, a settings page, status bar items and read-only tools for agents. Flint draws its UI from data, or, for a **webview**, shows the extension's own HTML in a sandboxed frame that has no network and no access to Flint beyond a small bridge.
+Extensions for [Flint](https://github.com/flint-ide/flint). An extension is a separate program, in any language, that talks to Flint over JSON-RPC 2.0 on stdin and stdout. It can add commands, sidebar panels, a settings page, status bar items and read-only tools for agents. Flint draws all of its UI from data the extension sends (trees, lists, tables, forms and charts, with toolbars and banners); an extension never shows HTML of its own.
+
+Every extension here is built for Flint's **extension contract 2**, which isn't in a Flint release yet ([flint-ide/flint#148](https://github.com/flint-ide/flint/pull/148)). A Flint that speaks contract 1 refuses them, and the CI's `contract` job, which checks against Flint's `main`, fails until that change is merged there.
 
 How extensions work, the manifest and every protocol message are documented in the Flint repository:
 
@@ -14,7 +16,7 @@ How extensions work, the manifest and every protocol message are documented in t
 |---|---|---|
 | [`stats`](stats) | Project Stats | Counts the files of the open projects by type: a panel, a status bar item and an agent tool. Also the example in Flint's docs. |
 | [`docker`](docker) | Docker | Containers of the Docker Engine grouped by Compose project: start, stop, restart, remove, compose up/down/pull, logs and shells in terminal tabs. Replaces Flint's built-in Docker panel. |
-| [`kubernetes`](kubernetes) | Kubernetes | Clusters through kubectl in its own webview: apps with health, workloads, pods, services, jobs, rollouts, scaling, logs and shells, diagnosis for agents and the `kubernetes_status` agent tool. Replaces Flint's built-in Kubernetes panel. |
+| [`kubernetes`](kubernetes) | Kubernetes | Clusters through kubectl in a tree with context and namespace pickers: apps with health, workloads, pods, services, jobs, rollouts, scaling, logs and shells, diagnosis for agents and the `kubernetes_status` agent tool. Replaces Flint's built-in Kubernetes panel. |
 | [`aws`](aws) | AWS Profiles | The AWS CLI profiles with their credentials: log in (SSO, saml2aws), refresh, check identity, terminals as a profile. Replaces Flint's built-in AWS Profiles panel. |
 | [`ruby`](ruby) | Ruby | Ruby files: highlighting, comments, completion, go to definition and diagnostics through Ruby LSP or Solargraph, and Run Tests in File with RSpec. A language is data: no program. |
 | [`python`](python) | Python | Debug File with debugpy and Run Tests in File with pytest for Python, which Flint already highlights and serves itself. Data only: no program. |
@@ -61,7 +63,7 @@ Then in Flint run **Install Extension from Folder…** from the command palette 
 - Go extensions are their own module (`go.mod` in the folder) and use only the standard library, like Flint itself.
 - Declare only the permissions the extension uses, and describe in the manifest what it does with them.
 - No telemetry, no network access the user doesn't ask for, and secrets only through Flint's `secrets/*` methods (the system keyring), never in settings or files.
-- CI checks that every extension has a manifest with the required fields and a README, vets, builds and tests every Go module, and runs **Flint's own contract checker** (`cmd/flint-extcheck` in the Flint repository) on every extension: manifest and webview rules, a start of the program, every panel resolved, a clean shutdown. It also runs daily against Flint's `main`. Add a line to the table above.
+- CI checks that every extension has a manifest with the required fields and a README, vets, builds and tests every Go module, and runs **Flint's own contract checker** (`cmd/flint-extcheck` in the Flint repository) on every extension: manifest rules, a start of the program, every panel resolved (nothing cut, every toolbar control sent its own value), a clean shutdown. It also runs daily against Flint's `main`. Add a line to the table above.
 
 ## Releases
 

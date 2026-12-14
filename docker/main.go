@@ -128,7 +128,7 @@ func (e *ext) handle(method string, params json.RawMessage) (any, error) {
 		e.roots = rootPaths(p.Roots)
 		e.mu.Unlock()
 		log.Printf("started for %d folder(s)", len(p.Roots))
-		return map[string]any{"contract": 1, "capabilities": map[string]any{}}, nil
+		return map[string]any{"contract": 2, "capabilities": map[string]any{}}, nil
 	case "shutdown":
 		e.stop()
 		return nil, nil

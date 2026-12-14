@@ -1,8 +1,8 @@
 {
-  "contract": 1,
+  "contract": 2,
   "id": "flint.themes",
   "name": "Flint Themes",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "Flint",
   "description": "Flint's own color themes: Graphite, a dark stone gray with a spark of orange, and Paper, a warm light theme for bright rooms.",
   "contributes": {

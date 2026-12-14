@@ -87,7 +87,7 @@ func TestManifest(t *testing.T) {
 	if err := json.Unmarshal(data, &m); err != nil {
 		t.Fatal(err)
 	}
-	if m.Contract != 1 || !regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,30}\.[a-z0-9][a-z0-9-]{0,30}$`).MatchString(m.ID) {
+	if m.Contract != 2 || !regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,30}\.[a-z0-9][a-z0-9-]{0,30}$`).MatchString(m.ID) {
 		t.Errorf("contract %d, id %q", m.Contract, m.ID)
 	}
 	ignore, _ := os.ReadFile(".gitignore")

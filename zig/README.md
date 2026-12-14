@@ -5,8 +5,8 @@ Zig in Flint's editor: syntax highlighting, comments, and completion, go to defi
 | | |
 |---|---|
 | Id | `flint.zig` |
-| Version | 0.1.0 |
-| Contract | 1 |
+| Version | 0.2.0 |
+| Contract | 2; needs a Flint with extension contract 2, not released yet ([flint-ide/flint#148](https://github.com/flint-ide/flint/pull/148)) |
 | Permissions | none |
 | Starts | never itself; the language server starts when you open a Zig file in a trusted folder |
 

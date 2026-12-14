@@ -2,7 +2,7 @@
 
 This repository holds Flint's level-2 extensions: separate programs that talk to Flint over JSON-RPC 2.0 on stdin/stdout. The contract is defined in the Flint repository, not here; read it before changing a manifest or a message:
 
-- Design: `docs/design/extensions.md` in [flint-ide/flint](https://github.com/flint-ide/flint) (Level 2, Webviews, Separate packages)
+- Design: `docs/design/extensions.md` in [flint-ide/flint](https://github.com/flint-ide/flint) (Level 2, Component catalog, Tab views, Separate packages)
 - Protocol reference: `site/extensions/protocol.md` (every method, limit and error code)
 - Writing one: `site/extensions/write-an-extension.md`
 
@@ -26,7 +26,7 @@ If an extension needs something the contract doesn't offer, the change goes to F
 A color theme is data: a folder with `flint-extension.json` (no `run`, no program, no `go.mod`) and a `README.md`. One extension may hold up to 50 themes (`contributes.themes`), for example a dark and a light variant.
 
 - Each theme is `{ "id": "<ext id>.<name>", "label", "base": "dark" | "light", "colors": { … }, "terminal"?: { … } }`.
-- `colors` keys are Flint's theme variables only (`--bg`, `--bg-sidebar`, `--bg-editor`, `--bg-raised`, `--bg-hover`, `--bg-active`, `--border`, `--fg`, `--fg-muted`, `--fg-faint`, `--fg-name`, `--accent`, `--accent-dim`, `--accent-fg`, `--danger`, `--warn`, `--info`, `--ok`, `--selection`, `--selection-match`, `--search-match`, `--active-line`, `--git-*`, `--diff-ins-bg`, `--diff-del-bg`, `--syn-*`; the list is `THEME_VARIABLES` in Flint's `frontend/src/lib/settings.ts`); values are hex colors. Unset variables come from `base`.
+- `colors` keys are Flint's theme variables only (`--bg`, `--bg-sidebar`, `--bg-editor`, `--bg-raised`, `--bg-hover`, `--bg-active`, `--border`, `--fg`, `--fg-muted`, `--fg-faint`, `--fg-name`, `--accent`, `--accent-dim`, `--accent-fg`, `--danger`, `--warn`, `--info`, `--ok`, `--selection`, `--selection-match`, `--search-match`, `--active-line`, `--git-*`, `--diff-ins-bg`, `--diff-del-bg`, `--syn-*`; the list is `ThemeVariables` in Flint's `internal/settings/theme.go`); values are hex colors. Unset variables come from `base`.
 - `terminal` sets xterm colors: `background`, `foreground`, `cursor`, `cursorAccent`, `selectionBackground` and the 16 ANSI names (`black` … `brightWhite`).
 - The README says where the palette comes from and its license when it is a port of someone else's theme.
 - The `contract` CI job checks every color with Flint's own rules (`settings.ValidateCustomTheme`).
@@ -37,7 +37,7 @@ A color theme is data: a folder with `flint-extension.json` (no `run`, no progra
 - stdout carries protocol messages only; logs go to stderr.
 - Bound everything the extension sends (Flint's limits: 4 MiB per message, 5,000 items, label lengths): answers past a limit are cut or refused by Flint.
 - Secrets only through `secrets/*` (the system keyring), never in settings, files or logs. No telemetry, and no network access the user didn't ask for.
-- Webview pages are **one self-contained HTML file** each: inline every script, style, font and image (the frame loads nothing and has no network). Use Flint's theme variables (`--bg-editor`, `--fg`, `--accent`, `--font-ui`, …) instead of fixed colors, and talk to the process only through `window.flint`.
+- Views are declarative (contract 2 has no webviews): panels and tab views are built from Flint's component catalog, which Flint draws in its own theme.
 
 ## Checks before a pull request
 
@@ -47,7 +47,7 @@ Run in the extension's folder (CI runs the same for every module):
 gofmt -l . && go vet ./... && go build -o /dev/null . && go test ./...
 ```
 
-Then check it against the contract with Flint's own checker, the `contract` job of CI. The checker uses Flint's manifest and host code: it validates the manifest and the webview files, starts the program, resolves every declarative panel, sends each webview a request, lists the agent tools and checks for a clean shutdown. Build the program first, under the name in `run.command`:
+Then check it against the contract with Flint's own checker, the `contract` job of CI. The checker uses Flint's manifest and host code: it validates the manifest, starts the program, resolves every declarative panel, lists the agent tools and checks for a clean shutdown. Build the program first, under the name in `run.command`:
 
 ```bash
 go build -o <run.command> .

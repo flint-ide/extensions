@@ -11,13 +11,13 @@ import (
 func TestInitializeNormalizesSettings(t *testing.T) {
 	h := newHarness(t)
 	res, err := h.request(t, "initialize", map[string]any{
-		"contract": 1, "settings": map[string]any{"host": "  ", "logTailLines": 0},
+		"contract": 2, "settings": map[string]any{"host": "  ", "logTailLines": 0},
 		"roots": []map[string]any{{"path": "/p", "trusted": true}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.(map[string]any)["contract"] != 1 {
+	if res.(map[string]any)["contract"] != 2 {
 		t.Errorf("answer %v", res)
 	}
 	if s := h.e.settings; s.Host != "" || s.LogTailLines != 500 || !slices.Equal(h.e.roots, []string{"/p"}) {
