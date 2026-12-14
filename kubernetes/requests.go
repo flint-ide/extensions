@@ -2,108 +2,74 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 
 	"github.com/flint-ide/extensions/kubernetes/internal/kube"
 )
 
-// args are the params of the page's requests (each uses some of them).
+// args are what an action acts on (each uses some of them): the panel's
+// scope and the item, read from the item's id (actions.go).
 type args struct {
-	Context   string `json:"context"`
-	Namespace string `json:"namespace"`
-	Kind      string `json:"kind"`
-	Name      string `json:"name"`
-	Target    string `json:"target"`
-	Pod       string `json:"pod"`
-	Container string `json:"container"`
-	App       string `json:"app"`
-	Profile   string `json:"profile"`
-	Replicas  *int   `json:"replicas"`
-	Port      int    `json:"port"`
-	// State is saveState's value.
-	State json.RawMessage `json:"state"`
+	Context   string
+	Namespace string
+	Kind      string
+	Name      string
+	Target    string
+	Pod       string
+	Container string
+	App       string
+	Replicas  *int
+	Port      int
 }
 
-// request answers the panel's flint.request(method, params).
-func (e *ext) request(ctx context.Context, method string, params json.RawMessage) (any, error) {
-	var a args
-	if len(params) > 0 && string(params) != "null" {
-		if err := json.Unmarshal(params, &a); err != nil {
-			return nil, &rpcError{Code: -32602, Message: "invalid params: " + err.Error()}
-		}
-	}
-	switch method {
-	case "settings":
-		e.mu.Lock()
-		defer e.mu.Unlock()
-		return map[string]any{"refreshSeconds": e.settings.refreshSeconds()}, nil
-	case "state":
-		return loadState(e.data), nil
-	case "saveState":
-		return nil, saveState(e.data, a.State)
-	case "awsProfile":
-		return e.awsProfile(a.Profile)
-	case "awsLogin":
-		return nil, e.awsLogin(a.Profile)
-	case "awsRefresh":
-		return nil, e.awsRefresh(a.Profile)
-	}
+// request runs one of the panel's operations: a terminal tab, or kubectl
+// in this process. Every value is checked before it reaches a command line.
+func (e *ext) request(ctx context.Context, method string, a args) error {
 	if handler, ok := terminalRequests[method]; ok {
 		title, argv, err := handler(a)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		return nil, e.openTerminal(map[string]any{"title": title, "command": argv})
+		return e.openTerminal(map[string]any{"title": title, "command": argv})
 	}
 	k, err := e.kubectl()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	return e.clusterRequest(ctx, k, method, a)
 }
 
-// clusterRequest answers the requests that run kubectl in this process.
-func (e *ext) clusterRequest(ctx context.Context, k cluster, method string, a args) (any, error) {
+// clusterRequest runs the operations that run kubectl in this process.
+func (e *ext) clusterRequest(ctx context.Context, k cluster, method string, a args) error {
 	switch method {
-	case "contexts":
-		return k.Contexts(ctx)
-	case "namespaces":
-		return k.Namespaces(ctx, a.Context)
-	case "overview":
-		ov, err := k.Overview(ctx, a.Context, a.Namespace)
-		if err != nil {
-			return nil, err
-		}
-		return boundOverview(ov, maxAnswer), nil
 	case "restart":
-		return nil, k.RolloutRestart(ctx, a.Context, a.Namespace, a.Kind, a.Name)
+		return k.RolloutRestart(ctx, a.Context, a.Namespace, a.Kind, a.Name)
 	case "undo":
-		return nil, k.RolloutUndo(ctx, a.Context, a.Namespace, a.Kind, a.Name)
+		return k.RolloutUndo(ctx, a.Context, a.Namespace, a.Kind, a.Name)
 	case "scale":
 		if a.Replicas == nil {
-			return nil, &rpcError{Code: -32602, Message: "scale needs replicas"}
+			return &rpcError{Code: -32602, Message: "scale needs replicas"}
 		}
-		return nil, k.Scale(ctx, a.Context, a.Namespace, a.Kind, a.Name, *a.Replicas)
+		return k.Scale(ctx, a.Context, a.Namespace, a.Kind, a.Name, *a.Replicas)
 	case "deletePod":
-		return nil, k.DeletePod(ctx, a.Context, a.Namespace, a.Name)
+		return k.DeletePod(ctx, a.Context, a.Namespace, a.Name)
 	case "useContext":
-		return nil, k.UseContext(ctx, a.Context)
+		return k.UseContext(ctx, a.Context)
 	case "shell":
 		if err := checkScope(a.Context, a.Namespace); err != nil {
-			return nil, err
+			return err
 		}
 		env, err := terminalEnv(ctx, k, e.data, a.Context, a.Namespace)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		short, _, _ := strings.Cut(shortContext(a.Context), " ")
-		return nil, e.openTerminal(map[string]any{"env": env, "tag": "k8s:" + short + "/" + a.Namespace})
+		return e.openTerminal(map[string]any{"env": env, "tag": "k8s:" + short + "/" + a.Namespace})
 	case "diagnose":
-		return nil, e.diagnose(ctx, k, a)
+		return e.diagnose(ctx, k, a)
 	}
-	return nil, &rpcError{Code: -32601, Message: "unknown request " + method}
+	return &rpcError{Code: -32601, Message: "unknown request " + method}
 }
 
 // terminalRequests open a terminal tab running kubectl (or flux): each

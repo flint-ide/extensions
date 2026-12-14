@@ -1,11 +1,13 @@
-// Command kubernetes-ext is Flint's Kubernetes extension: a panel (its own
-// HTML, ui/panel.html) showing any context of the kubeconfig without
-// switching the global one — apps with their health and problems, workloads,
-// pods, services and jobs, with actions (rollout restart and undo, scale,
-// delete pod, logs, a shell, use-context, a diagnosis for an agent) — and the
-// agent tool kubernetes_status. kubectl does the work; the panel's page talks
-// to this process with flint.request (webview/request), and the process opens
-// terminal tabs (window/openTerminal) and asks the agent (agent/ask).
+// Command kubernetes-ext is Flint's Kubernetes extension: a panel showing
+// any context of the kubeconfig without switching the global one — apps with
+// their health and problems, workloads, pods, services and jobs, with actions
+// (rollout restart and undo, scale, delete pod, logs, a shell, use-context, a
+// diagnosis for an agent) — and the agent tool kubernetes_status. kubectl
+// does the work. The panel is a declarative tree that Flint draws from the
+// answer to view/resolve (view.go), with a toolbar and banners; its controls
+// and menus come back as view/action (actions.go). The process opens terminal
+// tabs (window/openTerminal), asks before destructive actions
+// (window/showMessageRequest) and asks the agent (agent/ask).
 //
 // Build it next to its manifest and install the folder from Flint
 // (Install Extension from Folder…):
@@ -16,7 +18,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"log"
 	"os"
 	"sync"
@@ -87,6 +88,9 @@ type ext struct {
 	settings settings
 
 	refreshing sync.Map // AWS profiles with a refresh running
+
+	panel panelState     // guarded by mu (panel.go)
+	wg    sync.WaitGroup // background reads and actions
 }
 
 func newExt(c peer, data string) *ext {
@@ -139,8 +143,9 @@ func (e *ext) handle(method string, params json.RawMessage) (any, error) {
 		e.mu.Lock()
 		e.settings = p.Settings
 		e.mu.Unlock()
-		return map[string]any{"contract": 1, "capabilities": map[string]any{}}, nil
+		return map[string]any{"contract": 2, "capabilities": map[string]any{}}, nil
 	case "shutdown":
+		e.stopTimer()
 		return nil, nil
 	case "command/execute":
 		var p struct{ ID string }
@@ -150,13 +155,12 @@ func (e *ext) handle(method string, params json.RawMessage) (any, error) {
 		if p.ID != refreshID {
 			return nil, &rpcError{Code: -32602, Message: "unknown command " + p.ID}
 		}
-		e.post(map[string]any{"type": "refresh"})
+		e.refreshAll()
 		return nil, nil
-	case "webview/request":
+	case "view/resolve":
 		var p struct {
-			View   string          `json:"view"`
-			Method string          `json:"method"`
-			Params json.RawMessage `json:"params"`
+			View   string `json:"view"`
+			Parent string `json:"parent"`
 		}
 		if err := json.Unmarshal(params, &p); err != nil {
 			return nil, err
@@ -164,11 +168,25 @@ func (e *ext) handle(method string, params json.RawMessage) (any, error) {
 		if p.View != panelID {
 			return nil, &rpcError{Code: -32602, Message: "unknown view " + p.View}
 		}
-		res, err := e.request(context.Background(), p.Method, p.Params)
-		if err != nil {
+		if p.Parent != "" {
+			// Every node's children are inline: Flint never asks; nothing to add.
+			return map[string]any{"kind": "tree", "items": []any{}}, nil
+		}
+		return e.resolve()
+	case "view/action":
+		var p struct {
+			View   string  `json:"view"`
+			Item   string  `json:"item"`
+			Action string  `json:"action"`
+			Value  *string `json:"value"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil {
 			return nil, err
 		}
-		return bounded(res)
+		if p.View != panelID {
+			return nil, &rpcError{Code: -32602, Message: "unknown view " + p.View}
+		}
+		return nil, e.viewAction(p.Item, p.Action, p.Value)
 	case "agentTool/call":
 		var p struct {
 			Name      string `json:"name"`
@@ -195,7 +213,8 @@ func (e *ext) handle(method string, params json.RawMessage) (any, error) {
 	return nil, &rpcError{Code: -32601, Message: "method not found: " + method}
 }
 
-// notified handles Flint's notifications; the page hears of them through webview/post.
+// notified handles Flint's notifications: a new refresh interval restarts
+// the timer; the panel's visibility starts or stops it.
 func (e *ext) notified(method string, params json.RawMessage) {
 	switch method {
 	case "settings/changed":
@@ -204,7 +223,7 @@ func (e *ext) notified(method string, params json.RawMessage) {
 			e.mu.Lock()
 			e.settings = p.Settings
 			e.mu.Unlock()
-			e.post(map[string]any{"type": "settings", "refreshSeconds": p.Settings.refreshSeconds()})
+			e.restartTimer()
 		}
 	case "view/visible":
 		var p struct {
@@ -212,28 +231,11 @@ func (e *ext) notified(method string, params json.RawMessage) {
 			Visible bool   `json:"visible"`
 		}
 		if json.Unmarshal(params, &p) == nil && p.View == panelID {
-			e.post(map[string]any{"type": "visible", "visible": p.Visible})
+			e.setVisible(p.Visible)
 		}
 	}
 }
 
-// post sends a message to every frame of the panel.
-func (e *ext) post(message any) {
-	e.c.notify("webview/post", map[string]any{"view": panelID, "message": message})
-}
-
 // maxAnswer keeps an answer under Flint's 4 MiB per message, with room for
-// the envelope.
+// the envelope (view.go: boundedView).
 const maxAnswer = 4<<20 - 64<<10
-
-// bounded refuses an answer Flint would refuse (overviews are cut before).
-func bounded(v any) (any, error) {
-	data, err := json.Marshal(v)
-	if err != nil {
-		return nil, err
-	}
-	if len(data) > maxAnswer {
-		return nil, fmt.Errorf("the answer is too large (%d MiB)", len(data)>>20)
-	}
-	return json.RawMessage(data), nil
-}
