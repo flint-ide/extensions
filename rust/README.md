@@ -6,7 +6,7 @@ Tests for Rust projects in Flint, through [cargo test](https://doc.rust-lang.org
 |---|---|
 | Id | `flint.rust` |
 | Version | 0.2.0 |
-| Contract | 2; needs a Flint with extension contract 2, not released yet (flint-ide/flint branch `claude/loving-babbage-eahu7y`, commit 5c8a198) |
+| Contract | 2; needs a Flint with extension contract 2, not released yet ([flint-ide/flint#148](https://github.com/flint-ide/flint/pull/148)) |
 | Permissions | none |
 | Starts | never itself; cargo starts on **Run Tests in File**, only in a trusted folder |
 

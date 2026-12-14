@@ -6,7 +6,7 @@ The containers of your Docker Engine (Docker Desktop, Colima, OrbStack, Rancher 
 |---|---|
 | Id | `flint.docker` |
 | Version | 0.2.0 |
-| Contract | 2, with terminal tabs (`window/openTerminal`); needs a Flint with extension contract 2, not released yet (flint-ide/flint branch `claude/loving-babbage-eahu7y`, commit 5c8a198) |
+| Contract | 2, with terminal tabs (`window/openTerminal`); needs a Flint with extension contract 2, not released yet ([flint-ide/flint#148](https://github.com/flint-ide/flint/pull/148)) |
 | Permissions | `terminal` |
 | Starts | when its panel is shown or its command runs |
 

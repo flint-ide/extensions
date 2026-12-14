@@ -2,7 +2,7 @@
 
 Extensions for [Flint](https://github.com/flint-ide/flint). An extension is a separate program, in any language, that talks to Flint over JSON-RPC 2.0 on stdin and stdout. It can add commands, sidebar panels, a settings page, status bar items and read-only tools for agents. Flint draws all of its UI from data the extension sends (trees, lists, tables, forms and charts, with toolbars and banners); an extension never shows HTML of its own.
 
-Every extension here is built for Flint's **extension contract 2**, which isn't in a Flint release yet (flint-ide/flint branch `claude/loving-babbage-eahu7y`, commit 5c8a198). A Flint that speaks contract 1 refuses them, and the CI's `contract` job, which checks against Flint's `main`, fails until that change is merged there.
+Every extension here is built for Flint's **extension contract 2**, which isn't in a Flint release yet ([flint-ide/flint#148](https://github.com/flint-ide/flint/pull/148)). A Flint that speaks contract 1 refuses them, and the CI's `contract` job, which checks against Flint's `main`, fails until that change is merged there.
 
 How extensions work, the manifest and every protocol message are documented in the Flint repository:
 

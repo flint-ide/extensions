@@ -6,7 +6,7 @@ Debugging and tests for Python files in Flint: a debugger through [debugpy](http
 |---|---|
 | Id | `flint.python` |
 | Version | 0.2.0 |
-| Contract | 2; needs a Flint with extension contract 2, not released yet (flint-ide/flint branch `claude/loving-babbage-eahu7y`, commit 5c8a198) |
+| Contract | 2; needs a Flint with extension contract 2, not released yet ([flint-ide/flint#148](https://github.com/flint-ide/flint/pull/148)) |
 | Permissions | none |
 | Starts | never itself; debugpy starts on **Debug File** and pytest on **Run Tests in File**, both only in a trusted folder |
 

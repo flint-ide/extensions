@@ -6,7 +6,7 @@ Catppuccin, the soothing pastel theme, in its four flavors: Latte (light), Frapp
 |---|---|
 | Id | `flint.catppuccin` |
 | Version | 0.2.0 |
-| Contract | 2; needs a Flint with extension contract 2, not released yet (flint-ide/flint branch `claude/loving-babbage-eahu7y`, commit 5c8a198) |
+| Contract | 2; needs a Flint with extension contract 2, not released yet ([flint-ide/flint#148](https://github.com/flint-ide/flint/pull/148)) |
 | Permissions | none |
 | Starts | never (no program) |
 

@@ -6,7 +6,7 @@ Shows Kubernetes clusters through `kubectl`: any context of your kubeconfig, wit
 |---|---|
 | Id | `flint.kubernetes` |
 | Version | 0.3.0 |
-| Contract | 2, with terminal tabs (`window/openTerminal`) and the contract-2 toolbar, banners and inline tree children; needs a Flint with extension contract 2, not released yet (flint-ide/flint branch `claude/loving-babbage-eahu7y`, commit 5c8a198) |
+| Contract | 2, with terminal tabs (`window/openTerminal`) and the contract-2 toolbar, banners and inline tree children; needs a Flint with extension contract 2, not released yet ([flint-ide/flint#148](https://github.com/flint-ide/flint/pull/148)) |
 | Permissions | `terminal`, `agent.ask` |
 | Starts | when its panel is shown, its command runs, or an agent calls its tool |
 
