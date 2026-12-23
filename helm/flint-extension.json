@@ -1,0 +1,52 @@
+{
+  "contract": 1,
+  "id": "flint.helm",
+  "name": "Helm",
+  "version": "0.1.0",
+  "publisher": "Flint",
+  "description": "Helm releases of a Kubernetes context and namespace, or all namespaces, through the helm CLI: status, chart, revision and history, values, manifest and notes in terminal tabs, rollback and uninstall, a failed release handed to the agent, and a status tool for agents.",
+  "run": { "command": "helm-ext", "env": ["KUBECONFIG", "HELM_DRIVER", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE", "AWS_PROFILE", "AWS_REGION", "AWS_DEFAULT_REGION", "AWS_CA_BUNDLE", "SAML2AWS_CONFIGFILE", "GOOGLE_APPLICATION_CREDENTIALS", "CLOUDSDK_CONFIG", "AZURE_CONFIG_DIR"], "sandbox": { "mode": "none" } },
+  "activation": ["onView:flint.helm.releases", "onView:flint.helm.scope", "onCommand:flint.helm.refresh", "onCommand:flint.helm.chooseScope", "onCommand:flint.helm.askAgent", "onAgentTool:status"],
+  "permissions": ["terminal", "agent.ask"],
+  "contributes": {
+    "commands": [
+      { "id": "flint.helm.refresh", "title": "Refresh Releases", "category": "Helm" },
+      { "id": "flint.helm.chooseScope", "title": "Choose Context and Namespace…", "category": "Helm" },
+      { "id": "flint.helm.askAgent", "title": "Ask the Agent about the Failed Release", "category": "Helm" }
+    ],
+    "panels": [
+      { "id": "flint.helm.releases", "title": "Helm", "icon": "puzzle", "order": 21, "view": "tree" }
+    ],
+    "tabViews": [
+      { "id": "flint.helm.scope", "title": "Helm: Context and Namespace", "icon": "puzzle", "view": "form" }
+    ],
+    "settings": {
+      "title": "Helm",
+      "properties": {
+        "refreshSeconds": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 600,
+          "default": 30,
+          "title": "Refresh every (seconds)",
+          "description": "How often the panel re-reads the releases while it is visible."
+        }
+      }
+    },
+    "agentTools": [
+      {
+        "name": "status",
+        "title": "Helm releases",
+        "description": "The Helm releases of the Kubernetes context chosen in the Helm panel: status, chart, revision and last update, and the history of those that failed or are stuck (or of the one asked for). Read-only; no values, manifests or secrets.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "namespace": { "type": "string", "description": "Default: the panel's namespace, or all of them." },
+            "release": { "type": "string", "description": "Only the releases of this name, with their history." }
+          },
+          "additionalProperties": false
+        }
+      }
+    ]
+  }
+}
