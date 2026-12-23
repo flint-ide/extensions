@@ -144,3 +144,22 @@ func TestUnknownRequests(t *testing.T) {
 		t.Errorf("shutdown: %v", err)
 	}
 }
+
+// The form doesn't wait longer for kubectl than Flint waits for the form.
+func TestScopeFormWithASlowKubectl(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e := newTestExt(t, &fakeFlint{}, newFakeArgo(), "")
+		e.contexts = func(ctx context.Context) ([]string, string, error) {
+			<-ctx.Done()
+			return nil, "", ctx.Err()
+		}
+		start := time.Now()
+		v := resolve(t, e, scopeID, "")
+		if took := time.Since(start); took > patience {
+			t.Errorf("answered after %s", took)
+		}
+		if v.Kind != "form" || len(v.Fields) != 2 || v.Fields[0].Enum != nil {
+			t.Errorf("%+v", v)
+		}
+	})
+}

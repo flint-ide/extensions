@@ -58,7 +58,9 @@ func Contexts(ctx context.Context) (names []string, current string, err error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, bin, "config", "view", "-o", "json").Output()
+	cmd := exec.CommandContext(ctx, bin, "config", "view", "-o", "json")
+	cmd.WaitDelay = time.Second // kubectl may be a wrapper that leaves a child behind
+	out, err := cmd.Output()
 	if err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) && len(exit.Stderr) > 0 {
