@@ -1,0 +1,53 @@
+{
+  "contract": 1,
+  "id": "flint.sentry",
+  "name": "Sentry",
+  "version": "0.1.0",
+  "publisher": "Flint",
+  "description": "The unresolved issues of a Sentry project (sentry.io or self-hosted) with their stack traces, which open in the editor, and a hand-off to the agent without personal data. The token stays in the system keyring.",
+  "run": { "command": "sentry-ext", "sandbox": { "network": true } },
+  "activation": ["onView:flint.sentry.issues", "onCommand:flint.sentry.connect", "onCommand:flint.sentry.refresh", "onCommand:flint.sentry.openTable", "onCommand:flint.sentry.openFrame"],
+  "permissions": ["secrets", "workspace.read", "agent.ask", "network:sentry.io"],
+  "contributes": {
+    "commands": [
+      { "id": "flint.sentry.connect", "title": "Connect a Project…", "category": "Sentry" },
+      { "id": "flint.sentry.refresh", "title": "Refresh Issues", "category": "Sentry" },
+      { "id": "flint.sentry.openTable", "title": "Open Issues in a Tab", "category": "Sentry" },
+      { "id": "flint.sentry.openFrame", "title": "Open Code of Last Issue", "category": "Sentry" }
+    ],
+    "panels": [
+      { "id": "flint.sentry.issues", "title": "Sentry", "icon": "puzzle", "order": 60, "view": "tree" }
+    ],
+    "tabViews": [
+      { "id": "flint.sentry.connection", "title": "Sentry Project", "icon": "puzzle", "view": "form" },
+      { "id": "flint.sentry.table", "title": "Sentry Issues", "icon": "puzzle", "view": "table" }
+    ],
+    "settings": {
+      "title": "Sentry",
+      "properties": {
+        "query": {
+          "type": "string",
+          "default": "is:unresolved",
+          "maxLength": 500,
+          "title": "Issues to show",
+          "description": "A search as in Sentry, for example: is:unresolved environment:production level:error."
+        },
+        "period": {
+          "type": "string",
+          "enum": ["24h", "14d", "30d", "90d"],
+          "default": "14d",
+          "title": "Seen in the last",
+          "description": "Issues without an event in this time are left out."
+        },
+        "pollMinutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1440,
+          "default": 5,
+          "title": "Refresh every (minutes)",
+          "description": "Only while the panel is visible. 0 refreshes only when you ask."
+        }
+      }
+    }
+  }
+}
