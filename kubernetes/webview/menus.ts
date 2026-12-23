@@ -1,9 +1,17 @@
 // The rows' context menus (Flint's KubePanel.tsx and KubeApps.tsx).
 import type { Actions } from './actions'
 import { resourceRef } from './kube'
-import type { App, Ingress, Job, Kustomization, MenuEntry, Pod, Service, Workload } from './types'
+import type { App, Config, Ingress, Job, Kustomization, MenuEntry, Pod, Service, Workload } from './types'
 
 type Entries = readonly (MenuEntry | false)[]
+
+type Named = { readonly namespace: string; readonly name: string }
+
+/** What every row offers: kubectl describe in a terminal, the YAML in a tab. */
+const inspect = (a: Actions, kind: string, o: Named): Entries => [
+  { label: 'Describe', onSelect: () => a.describe(kind, o) },
+  { label: 'View YAML', onSelect: () => a.viewYaml(kind, o) },
+]
 
 const scaleEntries = (a: Actions, w: Workload, withZero: boolean): Entries => [
   { label: `Scale to ${w.desired + 1}`, onSelect: () => void a.scaleWorkload(w, w.desired + 1) },
@@ -12,11 +20,11 @@ const scaleEntries = (a: Actions, w: Workload, withZero: boolean): Entries => [
 ]
 
 const portForwards = (a: Actions, p: Pod): Entries =>
-  (p.ports || []).map((port) => ({ label: `Port Forward :${port}`, onSelect: () => a.portForward(`pod/${p.name}`, port) }))
+  (p.ports || []).map((port) => ({ label: `Port Forward :${port}`, onSelect: () => a.portForward('Pod', p, port) }))
 
 export const resourcesWorkloadMenu = (a: Actions, w: Workload): Entries => [
   { label: 'Logs', hint: resourceRef(w.kind, w.name), onSelect: () => a.workloadLogs(w) },
-  { label: 'Describe', onSelect: () => a.describe(w.kind, w.name) },
+  ...inspect(a, w.kind, w),
   { label: 'Rollout Restart', onSelect: () => void a.restartWorkload(w) },
   ...(w.kind === 'DaemonSet' ? [] : ['separator' as const, ...scaleEntries(a, w, true)]),
 ]
@@ -30,7 +38,7 @@ export function resourcesPodMenu(a: Actions, p: Pod): Entries {
   return [
     { label: 'Logs', onSelect: () => a.podLogs(p) },
     ...shells,
-    { label: 'Describe', onSelect: () => a.describe('Pod', p.name) },
+    ...inspect(a, 'Pod', p),
     ...portForwards(a, p),
     'separator',
     { label: 'Delete Pod', danger: true, onSelect: () => void a.deletePod(p) },
@@ -42,18 +50,22 @@ export const serviceMenu = (a: Actions, s: Service, withTargets: boolean): Entri
   ...(s.ports || []).map((port) => ({
     label: `Port Forward :${port.port}`,
     hint: withTargets ? `→ ${port.target}` : undefined,
-    onSelect: () => a.portForward(`service/${s.name}`, port.port),
+    onSelect: () => a.portForward('Service', s, port.port),
   })),
-  { label: 'Describe', onSelect: () => a.describe('Service', s.name) },
+  ...inspect(a, 'Service', s),
 ]
 
-export const jobMenu = (a: Actions, j: Job): Entries => [{ label: 'Describe', onSelect: () => a.describe(j.kind, j.name) }]
+export const jobMenu = (a: Actions, j: Job): Entries => inspect(a, j.kind, j)
 
-export const ingressMenu = (a: Actions, ing: Ingress): Entries => [{ label: 'Describe', onSelect: () => a.describe('Ingress', ing.name) }]
+export const ingressMenu = (a: Actions, ing: Ingress): Entries => inspect(a, 'Ingress', ing)
+
+/** kind: ConfigMap or Secret. Describe shows a Secret's sizes, YAML hides its values. */
+export const configMenu = (a: Actions, kind: string, c: Config): Entries => inspect(a, kind, c)
 
 export const kustomizationMenu = (a: Actions, k: Kustomization): Entries => [
   { label: 'Reconcile', hint: 'flux reconcile --with-source', onSelect: () => a.reconcile(k) },
-  { label: 'Describe', onSelect: () => a.describe('kustomizations.kustomize.toolkit.fluxcd.io', k.name) },
+  { label: 'Describe', onSelect: () => a.describe('kustomizations.kustomize.toolkit.fluxcd.io', k) },
+  { label: 'View YAML', onSelect: () => a.viewYaml('Kustomization', k) },
 ]
 
 export const appWorkloadMenu = (a: Actions, w: Workload, app: App): Entries => [
@@ -61,7 +73,7 @@ export const appWorkloadMenu = (a: Actions, w: Workload, app: App): Entries => [
   { label: 'Rollout Status', hint: 'kubectl rollout status', onSelect: () => a.rolloutStatus(w) },
   { label: 'Rollout History', onSelect: () => a.rolloutHistory(w) },
   { label: 'Logs', onSelect: () => a.workloadLogs(w) },
-  { label: 'Describe', onSelect: () => a.describe(w.kind, w.name) },
+  ...inspect(a, w.kind, w),
   'separator',
   { label: 'Rollout Restart', onSelect: () => void a.restartWorkload(w) },
   { label: 'Undo Rollout', hint: 'previous revision', danger: true, onSelect: () => void a.undoRollout(w) },
@@ -71,7 +83,7 @@ export const appWorkloadMenu = (a: Actions, w: Workload, app: App): Entries => [
 export const appPodMenu = (a: Actions, p: Pod): Entries => [
   { label: 'Logs', onSelect: () => a.podLogs(p) },
   { label: 'Shell', onSelect: () => a.openShell(p) },
-  { label: 'Describe', onSelect: () => a.describe('Pod', p.name) },
+  ...inspect(a, 'Pod', p),
   ...portForwards(a, p),
   'separator',
   { label: 'Delete Pod', danger: true, onSelect: () => void a.deletePod(p) },

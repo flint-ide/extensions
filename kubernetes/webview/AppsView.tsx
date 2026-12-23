@@ -3,18 +3,19 @@
 import { Badge, Button, Tooltip, TooltipContent, TooltipTrigger } from '@flint-ide/ui'
 import { Sparkles } from '@flint-ide/ui/icons'
 import type { Actions } from './actions'
-import { appSourceLabel, healthTone, matches, plural, podTone, rolloutBadge, shortRevision, workloadKind } from './kube'
+import { ALL, appKey, appSourceLabel, healthTone, matches, plural, podTone, rolloutBadge, rowKey, shortRevision, usageText, workloadKind } from './kube'
 import { appPodMenu, appWorkloadMenu, ingressMenu, kustomizationMenu, serviceMenu } from './menus'
 import { Notice } from './Notices'
 import type { State } from './store'
 import type { App, Ingress, Kustomization, Overview, Pod, Service, Tone, Workload } from './types'
-import { Dot, Hint, Kind, Name, Problem, Row, Status, Twisty } from './Tree'
+import { Dot, Hint, Kind, Name, Ns, Problem, Row, Rows, Status, Twisty, UsageText } from './Tree'
 
 const MAX_PROBLEMS = 6
 
 type Toggles = { readonly onApp: (key: string, open: boolean) => void; readonly onMore: (key: string) => void }
 type Props = { readonly ov: Overview; readonly state: State; readonly actions: Actions } & Toggles
 
+/** An app's parts by namespace and name (names repeat across namespaces); pods by their owner. */
 type Index = {
   readonly workloads: ReadonlyMap<string, Workload>
   readonly services: ReadonlyMap<string, Service>
@@ -22,51 +23,60 @@ type Index = {
   readonly pods: ReadonlyMap<string, readonly Pod[]>
 }
 
+const ref = (namespace: string, name: string) => `${namespace}/${name}`
+
 function index(ov: Overview): Index {
-  const pods = (ov.pods || []).reduce((m, p) => (p.owner ? m.set(p.owner, [...(m.get(p.owner) || []), p]) : m), new Map<string, readonly Pod[]>())
+  const pods = new Map<string, Pod[]>()
+  for (const p of ov.pods || []) {
+    if (!p.owner) continue
+    const key = ref(p.namespace, p.owner)
+    const owned = pods.get(key)
+    if (owned) owned.push(p)
+    else pods.set(key, [p])
+  }
   return {
-    workloads: new Map((ov.workloads || []).map((w) => [`${w.kind}/${w.name}`, w])),
-    services: new Map((ov.services || []).map((s) => [s.name, s])),
-    ingresses: new Map((ov.ingresses || []).map((i) => [i.name, i])),
+    workloads: new Map((ov.workloads || []).map((w) => [rowKey(w.kind, w), w])),
+    services: new Map((ov.services || []).map((s) => [ref(s.namespace, s.name), s])),
+    ingresses: new Map((ov.ingresses || []).map((i) => [ref(i.namespace, i.name), i])),
     pods,
   }
 }
 
 export function AppsView({ ov, state, actions, onApp, onMore }: Props) {
   const q = state.query
-  const apps = (ov.apps || []).filter((a) => matches(q, a.name, ...(a.workloads || []), ...(a.services || []), ...(a.ingresses || [])))
-  if (apps.length === 0) return <Notice>{q ? 'Nothing matches.' : 'No workloads in this namespace.'}</Notice>
+  const apps = (ov.apps || []).filter((a) => matches(q, a.name, a.namespace, ...(a.workloads || []), ...(a.services || []), ...(a.ingresses || [])))
+  if (apps.length === 0) return <Notice>{q ? 'Nothing matches.' : 'No workloads here.'}</Notice>
   const idx = index(ov)
   return (
-    <>
-      {apps.map((a) => (
-        <AppNode key={a.key} app={a} idx={idx} state={state} actions={actions} onApp={onApp} onMore={onMore} />
-      ))}
-    </>
+    <Rows items={apps}>
+      {(a) => <AppNode key={appKey(a)} app={a} idx={idx} state={state} actions={actions} onApp={onApp} onMore={onMore} />}
+    </Rows>
   )
 }
 
 type NodeProps = { readonly app: App; readonly idx: Index; readonly state: State; readonly actions: Actions } & Toggles
 
 function AppNode({ app, idx, state, actions: a, onApp, onMore }: NodeProps) {
-  const open = app.key in state.chosen ? state.chosen[app.key] : app.health !== 'ok'
+  const key = appKey(app)
+  const open = key in state.chosen ? state.chosen[key] : app.health !== 'ok'
   const problemsAll = app.problems || []
   // A pod's own problem is shown under the pod; the summary keeps the rest.
-  const podsWithProblems = (app.workloads || []).flatMap((ref) => idx.pods.get(ref.slice(ref.indexOf('/') + 1)) || []).filter((p) => p.problem)
+  const podsWithProblems = (app.workloads || []).flatMap((w) => idx.pods.get(ref(app.namespace, w.slice(w.indexOf('/') + 1))) || []).filter((p) => p.problem)
   const listed = problemsAll
     .map((text, i) => ({ text, critical: i < app.critical }))
     .filter((p) => !podsWithProblems.some((pod) => p.text.startsWith(`${pod.name}: `) || p.text.startsWith(`Pod ${pod.name}: `)))
-  const more = state.moreProblems.has(app.key)
+  const more = state.moreProblems.has(key)
   const problems = more ? listed : listed.slice(0, MAX_PROBLEMS)
   const source = appSourceLabel(app.source)
-  const aiBusy = state.busy.has(`app:${app.key}`)
+  const aiBusy = state.busy.has(`app:${key}`)
 
   return (
     <div>
-      <Row depth={0} className="k-app" expanded={open} onClick={() => onApp(app.key, !open)} title={problemsAll.join('\n') || 'Healthy'}>
+      <Row depth={0} className="k-app" expanded={open} onClick={() => onApp(key, !open)} title={problemsAll.join('\n') || 'Healthy'}>
         <Twisty open={open} />
         <Dot tone={healthTone(app.health)} />
         <Name strong>{app.name}</Name>
+        {state.namespace === ALL && <Ns>{app.namespace}</Ns>}
         {source && (
           <Badge size="sm" color="orange" badgeStyle="light" className="k-source">
             {source}
@@ -84,21 +94,21 @@ function AppNode({ app, idx, state, actions: a, onApp, onMore }: NodeProps) {
             </Problem>
           ))}
           {listed.length > MAX_PROBLEMS && (
-            <Button variant="link" size="sm" className="k-more-problems" onClick={() => onMore(app.key)}>
+            <Button variant="link" size="sm" className="k-more-problems" onClick={() => onMore(key)}>
               {more ? 'Show less' : `${listed.length - MAX_PROBLEMS} more…`}
             </Button>
           )}
           {(app.ingresses || []).map((name) => {
-            const ing = idx.ingresses.get(name)
+            const ing = idx.ingresses.get(ref(app.namespace, name))
             return ing ? <IngressRows key={name} ing={ing} a={a} /> : null
           })}
           {(app.services || []).map((name) => {
-            const s = idx.services.get(name)
+            const s = idx.services.get(ref(app.namespace, name))
             return s ? <AppServiceRow key={name} s={s} a={a} /> : null
           })}
-          {(app.workloads || []).map((ref) => {
-            const w = idx.workloads.get(ref)
-            return w ? <AppWorkload key={ref} w={w} app={app} pods={idx.pods.get(w.name) || []} state={state} a={a} /> : null
+          {(app.workloads || []).map((name) => {
+            const w = idx.workloads.get(ref(app.namespace, name))
+            return w ? <AppWorkload key={name} w={w} app={app} pods={idx.pods.get(ref(w.namespace, w.name)) || []} state={state} a={a} /> : null
           })}
         </div>
       )}
@@ -182,26 +192,27 @@ function AppWorkload({ w, app, pods, state, a }: WorkloadProps) {
         <Kind>{workloadKind(w.kind, false)}</Kind>
         <Name>{w.name}</Name>
         <Hint>{`${w.ready}/${w.desired} · ${images.map((i) => i.split('/').pop()).join(', ')}`}</Hint>
-        <Status tone={badge.tone} busy={state.busy.has(`${w.kind}/${w.name}`)}>
+        <Status tone={badge.tone} busy={state.busy.has(rowKey(w.kind, w))}>
           {badge.text}
         </Status>
       </Row>
-      {pods.map((p) => (
-        <AppPod key={p.name} p={p} state={state} a={a} />
-      ))}
+      <Rows items={pods}>{(p) => <AppPod key={p.name} p={p} state={state} a={a} />}</Rows>
     </>
   )
 }
 
 function AppPod({ p, state, a }: { p: Pod; state: State; a: Actions }) {
   const tone = podTone(p)
+  const used = state.usage.get(ref(p.namespace, p.name))
+  const usage = used && usageText(p, used)
   return (
     <>
-      <Row depth={2} menu={appPodMenu(a, p)} onDoubleClick={() => a.podLogs(p)} title={`${p.name}${p.problem ? `\n${p.problem}` : ''}\nDouble-click: logs`}>
+      <Row depth={2} menu={appPodMenu(a, p)} onDoubleClick={() => a.podLogs(p)} title={[p.name, p.problem, usage?.title, 'Double-click: logs'].filter(Boolean).join('\n')}>
         <Dot tone={tone} />
         <Name>{p.name}</Name>
         <Hint>{[p.old && 'old revision', p.restarts ? `↺${p.restarts}` : ''].filter(Boolean).join(' · ')}</Hint>
-        <Status tone={tone} busy={state.busy.has(`Pod/${p.name}`)}>
+        {usage && <UsageText tight={usage.tight}>{usage.text}</UsageText>}
+        <Status tone={tone} busy={state.busy.has(rowKey('Pod', p))}>
           {p.status === 'Running' ? `${p.ready}/${p.total}` : p.status}
         </Status>
       </Row>

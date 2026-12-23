@@ -1,9 +1,10 @@
 // Command kubernetes-ext is Flint's Kubernetes extension: a panel (its own
 // HTML, ui/panel.html) showing any context of the kubeconfig without
 // switching the global one — apps with their health and problems, workloads,
-// pods, services and jobs, with actions (rollout restart and undo, scale,
-// delete pod, logs, a shell, use-context, a diagnosis for an agent) — and the
-// agent tool kubernetes_status. kubectl does the work; the panel's page talks
+// pods, services, jobs, ConfigMaps and Secrets (key names only), of one
+// namespace or all, with actions (rollout restart and undo, scale, delete pod,
+// logs, a shell, use-context, a diagnosis for an agent) — a tab with a
+// resource's YAML (ui/yaml.html), and the agent tool kubernetes_status. kubectl does the work; the panel's page talks
 // to this process with flint.request (webview/request), and the process opens
 // terminal tabs (window/openTerminal) and asks the agent (agent/ask).
 //
@@ -28,6 +29,7 @@ import (
 
 const (
 	panelID   = "flint.kubernetes.panel"
+	yamlID    = "flint.kubernetes.yaml"
 	refreshID = "flint.kubernetes.refresh"
 	toolName  = "status"
 )
@@ -45,6 +47,9 @@ type cluster interface {
 	Contexts(ctx context.Context) ([]kube.Context, error)
 	Namespaces(ctx context.Context, kubeContext string) ([]string, error)
 	Overview(ctx context.Context, kubeContext, namespace string) (kube.Overview, error)
+	Configs(ctx context.Context, kubeContext, namespace string) (kube.Configs, error)
+	Usage(ctx context.Context, kubeContext, namespace string) ([]kube.Usage, error)
+	YAML(ctx context.Context, kubeContext, namespace, kind, name string) (string, error)
 	RolloutRestart(ctx context.Context, kubeContext, namespace, kind, name string) error
 	RolloutUndo(ctx context.Context, kubeContext, namespace, kind, name string) error
 	Scale(ctx context.Context, kubeContext, namespace, kind, name string, replicas int) error
@@ -161,10 +166,15 @@ func (e *ext) handle(method string, params json.RawMessage) (any, error) {
 		if err := json.Unmarshal(params, &p); err != nil {
 			return nil, err
 		}
-		if p.View != panelID {
+		request := e.request
+		switch p.View {
+		case panelID:
+		case yamlID:
+			request = e.yamlRequest
+		default:
 			return nil, &rpcError{Code: -32602, Message: "unknown view " + p.View}
 		}
-		res, err := e.request(context.Background(), p.Method, p.Params)
+		res, err := request(context.Background(), p.Method, p.Params)
 		if err != nil {
 			return nil, err
 		}

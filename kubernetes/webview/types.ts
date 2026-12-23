@@ -12,6 +12,7 @@ export type KubeContext = {
 }
 
 export type Workload = {
+  readonly namespace: string
   readonly kind: string
   readonly name: string
   readonly ready: number
@@ -26,7 +27,16 @@ export type Workload = {
   readonly app: string
 }
 
+/** CPU in millicores, memory in bytes; what isn't set is left out. */
+export type Resources = {
+  readonly cpuRequest?: number
+  readonly cpuLimit?: number
+  readonly memoryRequest?: number
+  readonly memoryLimit?: number
+}
+
 export type Pod = {
+  readonly namespace: string
   readonly name: string
   readonly status: string
   readonly healthy: boolean
@@ -41,11 +51,34 @@ export type Pod = {
   readonly created: string
   readonly problem?: string
   readonly old?: boolean
+  readonly resources: Resources
 }
+
+/** What a pod uses now (kubectl top): CPU in millicores, memory in bytes. */
+export type Usage = { readonly namespace: string; readonly pod: string; readonly cpu: number; readonly memory: number }
+
+/** A ConfigMap or a Secret, with the names of its keys only. */
+export type Config = {
+  readonly namespace: string
+  readonly name: string
+  readonly type?: string
+  readonly keys: readonly string[] | null
+  readonly created: string
+}
+
+export type Configs = {
+  readonly configMaps: readonly Config[] | null
+  readonly secrets: readonly Config[] | null
+  readonly partial?: readonly string[] | null
+}
+
+/** The object a YAML tab shows (requests.go: yamlTab). */
+export type YamlTab = { readonly context: string; readonly namespace: string; readonly kind: string; readonly name: string }
 
 export type ServicePort = { readonly port: number; readonly target: string; readonly protocol: string; readonly nodePort?: number }
 
 export type Service = {
+  readonly namespace: string
   readonly name: string
   readonly type: string
   readonly clusterIP: string
@@ -58,6 +91,7 @@ export type Service = {
 export type IngressRoute = { readonly host: string; readonly path: string; readonly service: string; readonly port: string }
 
 export type Ingress = {
+  readonly namespace: string
   readonly name: string
   readonly class?: string
   readonly routes: readonly IngressRoute[] | null
@@ -66,7 +100,7 @@ export type Ingress = {
   readonly app: string
 }
 
-export type Job = { readonly kind: string; readonly name: string; readonly status: string; readonly schedule?: string; readonly created: string }
+export type Job = { readonly namespace: string; readonly kind: string; readonly name: string; readonly status: string; readonly schedule?: string; readonly created: string }
 
 export type Kustomization = {
   readonly name: string
@@ -78,6 +112,7 @@ export type Kustomization = {
 }
 
 export type App = {
+  readonly namespace: string
   readonly key: string
   readonly name: string
   readonly source: string
@@ -123,6 +158,5 @@ export type Saved = {
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'muted'
 
-/** A context menu entry, or a separator. */
 /** A row menu entry: Flint's UI kit's context menu entry ('separator' between groups). */
 export type MenuEntry = ContextMenuEntry

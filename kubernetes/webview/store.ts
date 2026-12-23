@@ -3,8 +3,8 @@
 // answers to requests can check whether the user switched away meanwhile.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { hasFlint, onPanelMessage, req, toast } from './bridge'
-import { errorText, shortContext } from './kube'
-import type { AwsProfile, KubeContext, Overview, Saved, View } from './types'
+import { ALL, errorText, shortContext } from './kube'
+import type { AwsProfile, Configs, KubeContext, Overview, Saved, Usage, View } from './types'
 
 export type State = {
   readonly contexts: readonly KubeContext[]
@@ -13,6 +13,10 @@ export type State = {
   readonly namespaces: readonly string[]
   readonly namespace: string
   readonly overview: Overview | null
+  /** ConfigMaps and Secrets: read only for the Resources view. */
+  readonly configs: Configs | null
+  /** By namespace/pod; empty where the cluster has no metrics-server. */
+  readonly usage: ReadonlyMap<string, Usage>
   readonly loading: boolean
   readonly error: string | null
   readonly query: string
@@ -32,13 +36,19 @@ export type State = {
 
 const initial: State = {
   contexts: [], contextsError: null, context: '', namespaces: [], namespace: '', overview: null,
+  configs: null, usage: new Map(),
   loading: false, error: null, query: '', busy: new Set(), view: 'apps',
-  closed: new Set(), chosen: {}, moreProblems: new Set(), now: Date.now(),
+  closed: new Set(['configmaps', 'secrets']), chosen: {}, moreProblems: new Set(), now: Date.now(),
   aws: null, awsRefreshing: new Set(), awsNeedsInput: new Set(),
   saved: { context: '', namespaces: {}, view: 'apps' }, refreshSeconds: 5, visible: true,
 }
 
 const AWS_EVERY_MS = 30000
+// ConfigMaps, Secrets and usage change slowly: read less often than the overview.
+const EXTRAS_EVERY_MS = 30000
+const NO_METRICS_EVERY_MS = 300000
+/** All namespaces together are read at most this often. */
+const ALL_EVERY_MS = 15000
 
 export const withKey = (set: ReadonlySet<string>, key: string, on: boolean): ReadonlySet<string> => {
   const next = new Set(set)
@@ -53,10 +63,12 @@ type Update = (fn: (s: State) => State) => void
 function createKube(get: () => State, update: Update) {
   const patch = (p: Partial<State>) => update((s) => ({ ...s, ...p }))
   const selectedContext = () => get().contexts.find((c) => c.name === get().context)
-  const scope = () => ({ context: get().context, namespace: get().namespace })
   let inFlight: { key: string; id: number; done: Promise<void> } | null = null
   let requests = 0
   let awsReadAt = 0
+  let overviewReadAt = 0
+  const extrasReadAt = { configs: 0, usage: 0 }
+  let usageEvery = EXTRAS_EVERY_MS
 
   const saveState = (p: Partial<Saved>) => {
     const saved = { ...get().saved, ...p }
@@ -71,6 +83,7 @@ function createKube(get: () => State, update: Update) {
     const key = `${context}\n${namespace}`
     if (inFlight && inFlight.key === key) return inFlight.done
     const id = ++requests
+    overviewReadAt = Date.now()
     const done = (async () => {
       patch({ loading: true })
       const current = () => get().context === context && get().namespace === namespace
@@ -90,6 +103,37 @@ function createKube(get: () => State, update: Update) {
     return done
   }
 
+  /** What the overview leaves out, when it is due: usage, and for the Resources view ConfigMaps and Secrets. */
+  const refreshExtras = (force = false) => {
+    const { context, namespace, view } = get()
+    if (!context) return
+    const now = Date.now()
+    const params = { context, namespace }
+    const current = () => get().context === context && get().namespace === namespace
+    if (view === 'resources' && (force || !get().configs || now - extrasReadAt.configs >= EXTRAS_EVERY_MS)) {
+      extrasReadAt.configs = now
+      req<Configs>('configs', params)
+        .then((configs) => current() && patch({ configs }))
+        .catch(() => current() && patch({ configs: { configMaps: [], secrets: [], partial: ['configmaps', 'secrets'] } }))
+    }
+    if (force || now - extrasReadAt.usage >= usageEvery) {
+      extrasReadAt.usage = now
+      req<readonly Usage[] | null>('usage', params)
+        .then((usage) => {
+          if (!current()) return
+          usageEvery = usage ? EXTRAS_EVERY_MS : NO_METRICS_EVERY_MS
+          patch({ usage: new Map((usage || []).map((u) => [`${u.namespace}/${u.pod}`, u])) })
+        })
+        .catch(() => current() && patch({ usage: new Map() })) // the rows only lose their usage
+    }
+  }
+
+  /** Reads the shown namespace again, with everything around it. */
+  const readAll = () => {
+    void refreshOverview()
+    refreshExtras(true)
+  }
+
   /** The AWS profile of an EKS context (its credential status), re-read now and then. */
   const loadAws = async () => {
     const profile = selectedContext()?.awsProfile
@@ -107,10 +151,10 @@ function createKube(get: () => State, update: Update) {
   const selectContext = async (name: string) => {
     const ctx = get().contexts.find((c) => c.name === name)
     const namespace = get().saved.namespaces[name] || ctx?.namespace || 'default'
-    patch({ context: name, namespace, namespaces: [], overview: null, error: null, aws: null })
+    patch({ context: name, namespace, namespaces: [], overview: null, configs: null, usage: new Map(), error: null, aws: null })
     saveState({ context: name })
     if (!name) return
-    void refreshOverview()
+    readAll()
     void loadAws()
     try {
       const namespaces = (await req<string[] | null>('namespaces', { context: name })) || []
@@ -136,8 +180,14 @@ function createKube(get: () => State, update: Update) {
 
   const selectNamespace = (namespace: string) => {
     saveState({ namespaces: { ...get().saved.namespaces, [get().context]: namespace } })
-    patch({ namespace, overview: null, error: null })
-    void refreshOverview()
+    patch({ namespace, overview: null, configs: null, usage: new Map(), error: null })
+    readAll()
+  }
+
+  const selectView = (view: View) => {
+    patch({ view })
+    saveState({ view })
+    refreshExtras()
   }
 
   const setBusy = (key: string, on: boolean) => update((s) => ({ ...s, busy: withKey(s.busy, key, on) }))
@@ -156,9 +206,9 @@ function createKube(get: () => State, update: Update) {
     }
   }
 
-  /** Terminal tabs: the process builds and checks the kubectl argv and opens the tab. */
-  const terminal = (method: string, params: object) => {
-    req(method, { ...scope(), ...params }).catch((err) => toast(errorText(err), 'error'))
+  /** Tabs: the process checks the values, builds the kubectl argv of a terminal tab and opens the tab. */
+  const openTab = (method: string, params: object) => {
+    req(method, { context: get().context, ...params }).catch((err) => toast(errorText(err), 'error'))
   }
 
   /** Makes the shown context the kubeconfig's current one (for every terminal and tool). */
@@ -207,7 +257,7 @@ function createKube(get: () => State, update: Update) {
   const refreshAll = () => {
     patch({ now: Date.now() })
     void loadContexts()
-    void refreshOverview()
+    readAll()
   }
 
   const shown = () => get().visible && document.visibilityState === 'visible'
@@ -215,7 +265,8 @@ function createKube(get: () => State, update: Update) {
     if (!shown()) return
     patch({ now: Date.now() })
     if (Date.now() - awsReadAt >= AWS_EVERY_MS) void loadAws()
-    void refreshOverview()
+    if (get().namespace !== ALL || Date.now() - overviewReadAt >= ALL_EVERY_MS) void refreshOverview()
+    refreshExtras()
   }
 
   const start = async () => {
@@ -233,8 +284,8 @@ function createKube(get: () => State, update: Update) {
   }
 
   return {
-    patch, update, saveState, refreshOverview, loadAws, selectContext, loadContexts, selectNamespace, setBusy, act, terminal,
-    useAsCurrent, awsLogin, awsRefresh, onAwsDone, refreshAll, shown, tick, start, scope, selectedContext,
+    patch, update, refreshOverview, loadAws, selectContext, loadContexts, selectNamespace, selectView, setBusy, act, openTab,
+    useAsCurrent, awsLogin, awsRefresh, onAwsDone, refreshAll, shown, tick, start, current: get,
   }
 }
 

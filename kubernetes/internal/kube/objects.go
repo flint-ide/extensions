@@ -110,6 +110,10 @@ type container struct {
 	Ports []struct {
 		ContainerPort int `json:"containerPort"`
 	} `json:"ports"`
+	Resources struct {
+		Requests map[string]string `json:"requests"`
+		Limits   map[string]string `json:"limits"`
+	} `json:"resources"`
 }
 
 type containerState struct {

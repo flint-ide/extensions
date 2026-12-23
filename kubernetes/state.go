@@ -44,7 +44,7 @@ func (s uiState) clean() uiState {
 		if len(out.Namespaces) == maxNamespaces {
 			break
 		}
-		if validContext(c) && kube.ValidName(ns) {
+		if validContext(c) && (kube.ValidName(ns) || ns == kube.AllNamespaces) {
 			out.Namespaces[c] = ns
 		}
 	}

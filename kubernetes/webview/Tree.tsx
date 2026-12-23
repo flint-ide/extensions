@@ -75,6 +75,12 @@ export const Name = ({ children, strong }: { children: ReactNode; strong?: boole
 
 export const Hint = ({ children }: { children: ReactNode }) => <span className="k-hint">{children}</span>
 
+/** The row's namespace, where rows of several are shown. */
+export const Ns = ({ children }: { children: string }) => <span className="k-ns">{children}</span>
+
+/** What a pod uses now: "212m 180Mi". */
+export const UsageText = ({ tight, children }: { tight: boolean; children: string }) => <span className={`k-usage${tight ? ' warn' : ''}`}>{children}</span>
+
 /** A status pill; busy shows a spinner while an action on the row runs. */
 export const Status = ({ tone, busy, children }: { tone: Tone; busy?: boolean; children: ReactNode }) => (
   <span className={`k-status ${tone}`}>{busy ? <Spinner className="k-spin" aria-label="Working" /> : children}</span>
@@ -83,6 +89,19 @@ export const Status = ({ tone, busy, children }: { tone: Tone; busy?: boolean; c
 export const Problem = ({ tone, pod, children }: { tone: 'bad' | 'warn'; pod?: boolean; children: ReactNode }) => (
   <div className={`k-problem ${tone}${pod ? ' k-pod-problem' : ''}`}>{children}</div>
 )
+
+/** The most rows one list draws; the filter reaches the others. */
+export const MAX_ROWS = 300
+
+/** items as rows, at most MAX_ROWS of them. */
+export function Rows<T>({ items, children }: { items: readonly T[]; children: (item: T) => ReactNode }) {
+  return (
+    <>
+      {items.slice(0, MAX_ROWS).map(children)}
+      {items.length > MAX_ROWS && <div className="k-rest">{`${items.length - MAX_ROWS} more: narrow them down with the filter.`}</div>}
+    </>
+  )
+}
 
 /** A collapsible section of the Resources view with its item count. */
 export function Section({ title, count, open, onToggle, children }: { title: string; count: number; open: boolean; onToggle: () => void; children: ReactNode }) {
