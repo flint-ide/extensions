@@ -1,0 +1,234 @@
+{
+  "contract": 1,
+  "id": "flint.terraform",
+  "name": "Terraform",
+  "version": "0.1.0",
+  "publisher": "Flint",
+  "description": "Terraform and OpenTofu: highlighting, completion and diagnostics through terraform-ls or tofu-ls, and a panel with the root modules of your folders: init, plan, apply, destroy and format in terminal tabs, and the problems validate finds, with a hand-off to the agent.",
+  "run": {
+    "command": "terraform-ext",
+    "env": ["TF_DATA_DIR", "TF_PLUGIN_CACHE_DIR"],
+    "sandbox": {
+      "read": ["~/.terraform.d/plugins", "~/.terraform.d/plugin-cache", "${env:TF_PLUGIN_CACHE_DIR}", "~/.tfenv", "~/.tenv", "~/.asdf", "~/.local/share/mise"],
+      "localSockets": true,
+      "exec": true
+    }
+  },
+  "activation": [
+    "onView:flint.terraform.modules",
+    "onCommand:flint.terraform.refresh",
+    "onCommand:flint.terraform.validateAll",
+    "onCommand:flint.terraform.openProblem"
+  ],
+  "permissions": ["workspace.read", "terminal", "agent.ask"],
+  "contributes": {
+    "commands": [
+      { "id": "flint.terraform.refresh", "title": "Refresh Modules", "category": "Terraform" },
+      { "id": "flint.terraform.validateAll", "title": "Validate All Modules", "category": "Terraform" },
+      { "id": "flint.terraform.openProblem", "title": "Open First Problem", "category": "Terraform" }
+    ],
+    "panels": [{"id": "flint.terraform.modules", "title": "Terraform", "icon": "cloud", "order": 40, "view": "tree"}],
+    "settings": {
+      "title": "Terraform",
+      "properties": {
+        "program": {
+          "type": "string",
+          "enum": ["auto", "terraform", "tofu"],
+          "default": "auto",
+          "title": "Program",
+          "description": "What the panel runs. auto: OpenTofu for folders with .tofu files, Terraform for the others, and the one that is installed when only one is."
+        }
+      }
+    },
+    "languages": [
+      {
+        "id": "terraform",
+        "label": "Terraform",
+        "extensions": [".tf"],
+        "lineComment": "#",
+        "blockComment": ["/*", "*/"],
+        "server": {
+          "candidates": [["terraform-ls", "serve"], ["tofu-ls", "serve"]],
+          "install": "brew install hashicorp/tap/terraform-ls   (or go install github.com/hashicorp/terraform-ls@latest)"
+        },
+        "grammar": {
+          "states": {
+            "start": [
+              { "regex": "#.*", "token": "comment" },
+              { "regex": "//.*", "token": "comment" },
+              { "regex": "/\\*", "token": "comment", "push": "blockComment" },
+              { "regex": "<<-?[A-Z][A-Z0-9_]*(?=\\s*$)", "token": "string-2", "push": "heredoc" },
+              { "regex": "<<-?[A-Za-z_][\\w-]*(?=\\s*$)", "token": "string-2", "push": "heredocLower" },
+              { "regex": "[A-Za-z_][\\w-]*(?=\\s*(?:\\{|\\\"[^\\\"]*\\\"\\s*(?:\\{|\\\"[^\\\"]*\\\"\\s*\\{)))", "token": "keyword", "push": "labels" },
+              { "regex": "[A-Za-z_][\\w-]*(?=\\s*=(?![=>]))", "token": "property" },
+              { "regex": "\\\"[^\\\"\\\\$%]*\\\"(?=\\s*[=:](?!=))", "token": "property" },
+              { "regex": "\\\"", "token": "string", "push": "string" },
+              { "regex": "0x[0-9a-fA-F]+|\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?", "token": "number" },
+              { "regex": "(?:true|false|null)(?![\\w-])", "token": "atom" },
+              { "regex": "(?:for|in|if|else|endif|endfor)(?![\\w-])(?!\\s*=)", "token": "keyword" },
+              { "regex": "(?:string|number|bool|any)(?![\\w.(-])", "token": "type" },
+              { "regex": "(?:list|set|map|object|tuple|optional)(?=\\()", "token": "type" },
+              { "regex": "(?:var|local|module|data|each|count|self|path|terraform|run)(?=[.\\[])", "token": "variable-2" },
+              { "regex": "[A-Za-z_][\\w:]*(?=\\()", "token": "builtin" },
+              { "regex": "\\.(?=[A-Za-z_][\\w-]*)", "token": "punctuation" },
+              { "regex": "[A-Za-z_][\\w-]*", "token": "variable" },
+              { "regex": "=>|\\.\\.\\.|[=!<>]=|&&|\\|\\||[-+*/%=<>!?:]", "token": "operator" },
+              { "regex": "[()\\[\\]{}]", "token": "bracket" },
+              { "regex": "[,.;]", "token": "punctuation" }
+            ],
+            "labels": [{"regex": "\\s+"}, {"regex": "\\\"[^\\\"]*\\\"", "token": "type"}, {"regex": "\\{", "token": "bracket", "pop": true}],
+            "string": [
+              { "regex": "\\\\(?:u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|.)", "token": "string-2" },
+              { "regex": "\\$\\$\\{|%%\\{", "token": "string" },
+              { "regex": "[$%]\\{~?", "token": "meta", "push": "interpolation" },
+              { "regex": "\\\"", "token": "string", "pop": true },
+              { "regex": "[^\\\"\\\\$%]+|[$%\\\\]", "token": "string" }
+            ],
+            "heredoc": [
+              { "regex": "[ \\t]*[A-Z][A-Z0-9_]*\\s*$", "token": "string-2", "sol": true, "pop": true },
+              { "regex": "\\$\\$\\{|%%\\{", "token": "string" },
+              { "regex": "[$%]\\{~?", "token": "meta", "push": "interpolation" },
+              { "regex": "[^$%]+|[$%]", "token": "string" }
+            ],
+            "heredocLower": [
+              { "regex": "[ \\t]*[A-Za-z_][\\w-]*\\s*$", "token": "string-2", "sol": true, "pop": true },
+              { "regex": "\\$\\$\\{|%%\\{", "token": "string" },
+              { "regex": "[$%]\\{~?", "token": "meta", "push": "interpolation" },
+              { "regex": "[^$%]+|[$%]", "token": "string" }
+            ],
+            "interpolation": [
+              { "regex": "~?\\}", "token": "meta", "pop": true },
+              { "regex": "\\{", "token": "bracket", "push": "interpolation" },
+              { "regex": "\\\"", "token": "string", "push": "string" },
+              { "regex": "0x[0-9a-fA-F]+|\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?", "token": "number" },
+              { "regex": "(?:true|false|null)(?![\\w-])", "token": "atom" },
+              { "regex": "(?:for|in|if|else|endif|endfor)(?![\\w-])(?!\\s*=)", "token": "keyword" },
+              { "regex": "(?:string|number|bool|any)(?![\\w.(-])", "token": "type" },
+              { "regex": "(?:list|set|map|object|tuple|optional)(?=\\()", "token": "type" },
+              { "regex": "(?:var|local|module|data|each|count|self|path|terraform|run)(?=[.\\[])", "token": "variable-2" },
+              { "regex": "[A-Za-z_][\\w:]*(?=\\()", "token": "builtin" },
+              { "regex": "\\.(?=[A-Za-z_][\\w-]*)", "token": "punctuation" },
+              { "regex": "[A-Za-z_][\\w-]*", "token": "variable" },
+              { "regex": "=>|\\.\\.\\.|[=!<>]=|&&|\\|\\||[-+*/%=<>!?:]", "token": "operator" },
+              { "regex": "[()\\[\\]]", "token": "bracket" },
+              { "regex": "[,.;]", "token": "punctuation" }
+            ],
+            "blockComment": [{"regex": "\\*/", "token": "comment", "pop": true}, {"regex": "[^*]+|\\*", "token": "comment"}]
+          }
+        }
+      },
+      {
+        "id": "terraform-vars",
+        "label": "Terraform Variables",
+        "extensions": [".tfvars"],
+        "lineComment": "#",
+        "blockComment": ["/*", "*/"],
+        "server": {
+          "candidates": [["terraform-ls", "serve"], ["tofu-ls", "serve"]],
+          "install": "brew install hashicorp/tap/terraform-ls   (or go install github.com/hashicorp/terraform-ls@latest)"
+        },
+        "grammar": {
+          "states": {
+            "start": [
+              { "regex": "#.*", "token": "comment" },
+              { "regex": "//.*", "token": "comment" },
+              { "regex": "/\\*", "token": "comment", "push": "blockComment" },
+              { "regex": "<<-?[A-Z][A-Z0-9_]*(?=\\s*$)", "token": "string-2", "push": "heredoc" },
+              { "regex": "<<-?[A-Za-z_][\\w-]*(?=\\s*$)", "token": "string-2", "push": "heredocLower" },
+              { "regex": "[A-Za-z_][\\w-]*(?=\\s*=(?![=>]))", "token": "property" },
+              { "regex": "\\\"[^\\\"\\\\$%]*\\\"(?=\\s*[=:](?!=))", "token": "property" },
+              { "regex": "\\\"", "token": "string", "push": "string" },
+              { "regex": "0x[0-9a-fA-F]+|\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?", "token": "number" },
+              { "regex": "(?:true|false|null)(?![\\w-])", "token": "atom" },
+              { "regex": "[A-Za-z_][\\w-]*", "token": "variable" },
+              { "regex": "[=:]", "token": "operator" },
+              { "regex": "[()\\[\\]{}]", "token": "bracket" },
+              { "regex": "[,.]", "token": "punctuation" }
+            ],
+            "string": [
+              { "regex": "\\\\(?:u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|.)", "token": "string-2" },
+              { "regex": "\\\"", "token": "string", "pop": true },
+              { "regex": "[^\\\"\\\\]+|\\\\", "token": "string" }
+            ],
+            "heredoc": [{"regex": "[ \\t]*[A-Z][A-Z0-9_]*\\s*$", "token": "string-2", "sol": true, "pop": true}, {"regex": ".+", "token": "string"}],
+            "heredocLower": [{"regex": "[ \\t]*[A-Za-z_][\\w-]*\\s*$", "token": "string-2", "sol": true, "pop": true}, {"regex": ".+", "token": "string"}],
+            "blockComment": [{"regex": "\\*/", "token": "comment", "pop": true}, {"regex": "[^*]+|\\*", "token": "comment"}]
+          }
+        }
+      },
+      {
+        "id": "opentofu",
+        "label": "OpenTofu",
+        "extensions": [".tofu"],
+        "lineComment": "#",
+        "blockComment": ["/*", "*/"],
+        "server": { "candidates": [["tofu-ls", "serve"]], "install": "brew install tofu-ls   (or a release from github.com/opentofu/tofu-ls)" },
+        "grammar": {
+          "states": {
+            "start": [
+              { "regex": "#.*", "token": "comment" },
+              { "regex": "//.*", "token": "comment" },
+              { "regex": "/\\*", "token": "comment", "push": "blockComment" },
+              { "regex": "<<-?[A-Z][A-Z0-9_]*(?=\\s*$)", "token": "string-2", "push": "heredoc" },
+              { "regex": "<<-?[A-Za-z_][\\w-]*(?=\\s*$)", "token": "string-2", "push": "heredocLower" },
+              { "regex": "[A-Za-z_][\\w-]*(?=\\s*(?:\\{|\\\"[^\\\"]*\\\"\\s*(?:\\{|\\\"[^\\\"]*\\\"\\s*\\{)))", "token": "keyword", "push": "labels" },
+              { "regex": "[A-Za-z_][\\w-]*(?=\\s*=(?![=>]))", "token": "property" },
+              { "regex": "\\\"[^\\\"\\\\$%]*\\\"(?=\\s*[=:](?!=))", "token": "property" },
+              { "regex": "\\\"", "token": "string", "push": "string" },
+              { "regex": "0x[0-9a-fA-F]+|\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?", "token": "number" },
+              { "regex": "(?:true|false|null)(?![\\w-])", "token": "atom" },
+              { "regex": "(?:for|in|if|else|endif|endfor)(?![\\w-])(?!\\s*=)", "token": "keyword" },
+              { "regex": "(?:string|number|bool|any)(?![\\w.(-])", "token": "type" },
+              { "regex": "(?:list|set|map|object|tuple|optional)(?=\\()", "token": "type" },
+              { "regex": "(?:var|local|module|data|each|count|self|path|terraform|run)(?=[.\\[])", "token": "variable-2" },
+              { "regex": "[A-Za-z_][\\w:]*(?=\\()", "token": "builtin" },
+              { "regex": "\\.(?=[A-Za-z_][\\w-]*)", "token": "punctuation" },
+              { "regex": "[A-Za-z_][\\w-]*", "token": "variable" },
+              { "regex": "=>|\\.\\.\\.|[=!<>]=|&&|\\|\\||[-+*/%=<>!?:]", "token": "operator" },
+              { "regex": "[()\\[\\]{}]", "token": "bracket" },
+              { "regex": "[,.;]", "token": "punctuation" }
+            ],
+            "labels": [{"regex": "\\s+"}, {"regex": "\\\"[^\\\"]*\\\"", "token": "type"}, {"regex": "\\{", "token": "bracket", "pop": true}],
+            "string": [
+              { "regex": "\\\\(?:u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|.)", "token": "string-2" },
+              { "regex": "\\$\\$\\{|%%\\{", "token": "string" },
+              { "regex": "[$%]\\{~?", "token": "meta", "push": "interpolation" },
+              { "regex": "\\\"", "token": "string", "pop": true },
+              { "regex": "[^\\\"\\\\$%]+|[$%\\\\]", "token": "string" }
+            ],
+            "heredoc": [
+              { "regex": "[ \\t]*[A-Z][A-Z0-9_]*\\s*$", "token": "string-2", "sol": true, "pop": true },
+              { "regex": "\\$\\$\\{|%%\\{", "token": "string" },
+              { "regex": "[$%]\\{~?", "token": "meta", "push": "interpolation" },
+              { "regex": "[^$%]+|[$%]", "token": "string" }
+            ],
+            "heredocLower": [
+              { "regex": "[ \\t]*[A-Za-z_][\\w-]*\\s*$", "token": "string-2", "sol": true, "pop": true },
+              { "regex": "\\$\\$\\{|%%\\{", "token": "string" },
+              { "regex": "[$%]\\{~?", "token": "meta", "push": "interpolation" },
+              { "regex": "[^$%]+|[$%]", "token": "string" }
+            ],
+            "interpolation": [
+              { "regex": "~?\\}", "token": "meta", "pop": true },
+              { "regex": "\\{", "token": "bracket", "push": "interpolation" },
+              { "regex": "\\\"", "token": "string", "push": "string" },
+              { "regex": "0x[0-9a-fA-F]+|\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?", "token": "number" },
+              { "regex": "(?:true|false|null)(?![\\w-])", "token": "atom" },
+              { "regex": "(?:for|in|if|else|endif|endfor)(?![\\w-])(?!\\s*=)", "token": "keyword" },
+              { "regex": "(?:string|number|bool|any)(?![\\w.(-])", "token": "type" },
+              { "regex": "(?:list|set|map|object|tuple|optional)(?=\\()", "token": "type" },
+              { "regex": "(?:var|local|module|data|each|count|self|path|terraform|run)(?=[.\\[])", "token": "variable-2" },
+              { "regex": "[A-Za-z_][\\w:]*(?=\\()", "token": "builtin" },
+              { "regex": "\\.(?=[A-Za-z_][\\w-]*)", "token": "punctuation" },
+              { "regex": "[A-Za-z_][\\w-]*", "token": "variable" },
+              { "regex": "=>|\\.\\.\\.|[=!<>]=|&&|\\|\\||[-+*/%=<>!?:]", "token": "operator" },
+              { "regex": "[()\\[\\]]", "token": "bracket" },
+              { "regex": "[,.;]", "token": "punctuation" }
+            ],
+            "blockComment": [{"regex": "\\*/", "token": "comment", "pop": true}, {"regex": "[^*]+|\\*", "token": "comment"}]
+          }
+        }
+      }
+    ]
+  }
+}
