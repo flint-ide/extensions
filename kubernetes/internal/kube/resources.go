@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,7 +22,7 @@ type Overview struct {
 	Events         []Event         `json:"events"`
 	Kustomizations []Kustomization `json:"kustomizations"`
 	Apps           []App           `json:"apps"`
-	// Partial lists what couldn't be read (RBAC, missing CRDs) besides the core kinds.
+	// Partial lists what couldn't be read (RBAC, missing CRDs).
 	Partial []string `json:"partial"`
 }
 
@@ -159,7 +160,8 @@ const (
 )
 
 // Overview lists a namespace's objects, recent warnings and Flux state, and
-// groups them into apps. Optional parts that fail are named in Partial.
+// groups them into apps. What can't be read is named in Partial; it is an
+// error only when none of the core kinds can be.
 func (k *Kubectl) Overview(ctx context.Context, kubeContext, namespace string) (Overview, error) {
 	args, err := scope(kubeContext, namespace)
 	if err != nil {
@@ -187,14 +189,14 @@ func (k *Kubectl) Overview(ctx context.Context, kubeContext, namespace string) (
 		}()
 	}
 	wg.Wait()
-	if results[0].err != nil {
+	partial, ok := readable(results[0].err)
+	if !ok {
 		return Overview{}, results[0].err
 	}
 	core, err := parseItems(results[0].out)
 	if err != nil {
 		return Overview{}, err
 	}
-	var partial []string
 	optional := func(i int, name string) []object {
 		if results[i].err == nil {
 			if items, err := parseItems(results[i].out); err == nil {
@@ -220,6 +222,26 @@ func (k *Kubectl) Overview(ctx context.Context, kubeContext, namespace string) (
 		ov.Partial = []string{}
 	}
 	return ov, nil
+}
+
+// forbidden is kubectl's line for a kind the user may not list.
+var forbidden = regexp.MustCompile(`^Error from server \(Forbidden\): .* cannot list resource "([a-z.]+)"`)
+
+// readable reads the error of listing coreKinds: the kinds the user may not
+// list, and whether the output still holds the others. Any other failure, or
+// no kind left, means there is nothing to show.
+func readable(err error) (denied []string, ok bool) {
+	if err == nil {
+		return nil, true
+	}
+	for line := range strings.Lines(err.Error()) {
+		if m := forbidden.FindStringSubmatch(line); m != nil {
+			denied = append(denied, m[1])
+		} else if strings.HasPrefix(strings.ToLower(line), "error") || strings.HasPrefix(line, "Unable to") {
+			return nil, false
+		}
+	}
+	return denied, len(denied) > 0 && len(denied) < strings.Count(coreKinds, ",")+1
 }
 
 func parseItems(data []byte) ([]object, error) {

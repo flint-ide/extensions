@@ -5,7 +5,7 @@ Shows Kubernetes clusters through `kubectl`: any context of your kubeconfig, wit
 | | |
 |---|---|
 | Id | `flint.kubernetes` |
-| Version | 0.2.0 |
+| Version | 0.2.2 |
 | Contract | 1, with webviews and terminal tabs (Flint with window/openTerminal) |
 | Permissions | `terminal`, `agent.ask` |
 | Starts | when its panel is shown, its command runs, or an agent calls its tool |
@@ -22,6 +22,7 @@ Shows Kubernetes clusters through `kubectl`: any context of your kubeconfig, wit
     - Services: port forward, describe.
     - Flux Kustomizations: `flux reconcile --with-source`.
     - Restart, undo, delete and scale to 0 ask you first.
+  - **Limited access.** A kind you may not list (say, cron jobs) is named under the pickers; the rest is shown. A namespace where nothing runs offers the others.
   - **EKS logins.** For a context whose user runs `aws eks get-token` with a profile, the panel shows that profile's credential status. When the credentials have expired, **Refresh** renews them without a terminal, or **Log In** runs the profile's login command (`aws sso login --profile …`, `saml2aws login …`) in a terminal tab. Flint's AWS panel offers the same. The same choice appears under an authentication error.
   - The panel re-reads the shown namespace on its interval, but only while it is visible.
 - **Command Kubernetes: Refresh**: reads the kubeconfig and the namespace again.
@@ -78,7 +79,7 @@ cd ../flint && go run ./cmd/flint-webview -title Kubernetes -o "$OLDPWD/ui/panel
 | `state.go` | What the panel remembers |
 | `status.go` | The agent tool's summary |
 | `rpc.go` | JSON-RPC over stdin and stdout |
-| `webview/` | The panel's source (TypeScript/React on `@flint-ide/ui`): `panel.tsx` is the entry, `store.ts` the state and requests, `Pickers.tsx`, `AppsView.tsx`, `ResourcesView.tsx`, `Tree.tsx`, `Confirm.tsx` and `Notices.tsx` the parts. Not shipped |
+| `webview/` | The panel's source (TypeScript/React on `@flint-ide/ui`): `panel.tsx` is the entry, `store.ts` the state and requests, `Pickers.tsx`, `AppsView.tsx`, `ResourcesView.tsx`, `QuietNamespace.tsx`, `Tree.tsx`, `Confirm.tsx` and `Notices.tsx` the parts. Not shipped |
 | `ui/panel.html` | The panel's page, self-contained, generated from `webview/` with Flint's `go run ./cmd/flint-webview` (see Build and install); do not edit |
 | `internal/kube` | kubectl: contexts, namespaces, overview, apps and health, actions, diagnosis |
 | `internal/redact` | Redaction of what the diagnosis sends |
