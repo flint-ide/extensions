@@ -1,0 +1,63 @@
+{
+  "contract": 1,
+  "id": "flint.redis",
+  "name": "Redis",
+  "version": "0.1.0",
+  "publisher": "Flint",
+  "description": "The keys of your Redis or Valkey servers by prefix, with type, size and expiry, and their values in tabs. Read-only unless you allow changes for a connection; passwords stay in the system keyring.",
+  "run": { "command": "redis-ext", "sandbox": { "network": true } },
+  "activation": ["onView:flint.redis.keys", "onCommand:flint.redis.add", "onCommand:flint.redis.refresh", "onCommand:flint.redis.open", "onAgentTool:keyspace"],
+  "permissions": ["secrets"],
+  "contributes": {
+    "commands": [
+      { "id": "flint.redis.add", "title": "Add Connection…", "category": "Redis" },
+      { "id": "flint.redis.refresh", "title": "Refresh Keys", "category": "Redis" },
+      { "id": "flint.redis.open", "title": "Open Last Key Again", "category": "Redis" }
+    ],
+    "panels": [
+      { "id": "flint.redis.keys", "title": "Redis", "icon": "database", "order": 50, "view": "tree" }
+    ],
+    "tabViews": [
+      { "id": "flint.redis.connection", "title": "Redis Connection", "icon": "database", "view": "form" },
+      { "id": "flint.redis.filter", "title": "Filter Keys", "icon": "search", "view": "form" },
+      { "id": "flint.redis.expiry", "title": "Expiry", "icon": "database", "view": "form" },
+      { "id": "flint.redis.value", "title": "Redis Value", "icon": "database", "view": "table" },
+      { "id": "flint.redis.info", "title": "Redis Server Info", "icon": "database", "view": "table" }
+    ],
+    "settings": {
+      "title": "Redis",
+      "properties": {
+        "separator": {
+          "type": "string",
+          "default": ":",
+          "maxLength": 5,
+          "title": "Prefix separator",
+          "description": "What separates the parts of a key: user:42:profile is shown under user:, then 42:. Empty shows a flat list."
+        },
+        "maxKeys": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 100000,
+          "default": 10000,
+          "title": "Keys listed at once",
+          "description": "The panel stops after this many keys (or a few seconds) and offers Load more keys. The keys are read with SCAN, which doesn't block the server."
+        }
+      }
+    },
+    "agentTools": [
+      {
+        "name": "keyspace",
+        "title": "Redis keyspace",
+        "description": "What kinds of keys a Redis database of the user holds: patterns such as user:*:profile with their type, number, average size and how many expire, from a sample of up to 2,000 keys. Read-only. Values are never returned, and parts of key names that look like data are shown as *.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "connection": { "type": "string", "description": "The connection's name in Flint. Not needed when there is only one; an error lists the names." },
+            "pattern": { "type": "string", "description": "Look only at keys that match this glob pattern, for example cache:*." }
+          },
+          "additionalProperties": false
+        }
+      }
+    ]
+  }
+}
