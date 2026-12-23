@@ -3,7 +3,7 @@ import { Alert, AlertDescription, Button, EmptyState, Skeleton } from '@flint-id
 import { Boxes, Unplug } from '@flint-ide/ui/icons'
 import type { ReactNode } from 'react'
 import { hasFlint } from './bridge'
-import { isAuthError } from './kube'
+import { ALL, isAuthError } from './kube'
 import type { Kube, State } from './store'
 
 /** A quiet line in the tree ("Nothing matches."). */
@@ -22,6 +22,7 @@ function ErrorAlert({ text, action }: { text: string; action?: ReactNode }) {
 function OverviewError({ state, kube }: { state: State; kube: Kube }) {
   const { aws, error } = state
   if (!error) return null
+  const own = state.contexts.find((c) => c.name === state.context)?.namespace || 'default'
   const fixable = !!aws && isAuthError(error) && (aws.refreshable || (aws.login?.length ?? 0) > 0)
   const refreshing = !!aws && state.awsRefreshing.has(aws.name)
   const fix =
@@ -34,6 +35,11 @@ function OverviewError({ state, kube }: { state: State; kube: Kube }) {
         onClick={() => (aws.refreshable && !state.awsNeedsInput.has(aws.name) ? void kube.awsRefresh(aws) : kube.awsLogin(aws))}
       >
         {refreshing ? `Refreshing AWS credentials (${aws.name})…` : `Refresh AWS credentials (${aws.name})`}
+      </Button>
+    ) : state.namespace === ALL ? (
+      // Often an account that may only read single namespaces.
+      <Button variant="link" size="sm" className="k-alert-action" onClick={() => kube.selectNamespace(own)}>
+        {`Show namespace ${own}`}
       </Button>
     ) : undefined
   return <ErrorAlert text={error} action={fix} />

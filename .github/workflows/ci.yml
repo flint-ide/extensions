@@ -121,6 +121,10 @@ jobs:
         working-directory: .flint/frontend
         run: npm ci --ignore-scripts
 
+      - name: Test the webview pages' helpers
+        if: hashFiles('*/webview/*.test.mjs') != ''
+        run: node --test */webview/*.test.mjs
+
       - name: Build every webview page from its source
         if: hashFiles('*/webview/*.tsx') != ''
         run: |

@@ -1,6 +1,7 @@
 package kube
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"time"
@@ -9,6 +10,8 @@ import (
 // App is a group of objects deployed together: a Flux Kustomization, an Argo
 // CD application, a Helm release, an app.kubernetes.io label, or one workload.
 type App struct {
+	Namespace string `json:"namespace"`
+	// Key names the app within its namespace.
 	Key    string `json:"key"`
 	Name   string `json:"name"`
 	Source string `json:"source"` // flux, argo, helm, label, workload
@@ -125,14 +128,15 @@ func groupApps(ov *Overview) []App {
 		judge(a, ov)
 		out = append(out, *a)
 	}
-	rank := map[string]int{HealthBad: 0, HealthWarn: 1, HealthOK: 2}
-	slices.SortStableFunc(out, func(a, b App) int {
-		if d := rank[a.Health] - rank[b.Health]; d != 0 {
-			return d
-		}
-		return strings.Compare(a.Name, b.Name)
-	})
 	return out
+}
+
+// sortApps puts the worst first, then by name.
+func sortApps(apps []App) {
+	rank := map[string]int{HealthBad: 0, HealthWarn: 1, HealthOK: 2}
+	slices.SortFunc(apps, func(a, b App) int {
+		return cmp.Or(rank[a.Health]-rank[b.Health], cmp.Compare(a.Name, b.Name), cmp.Compare(a.Namespace, b.Namespace), cmp.Compare(a.Key, b.Key))
+	})
 }
 
 // judge sets an app's health and problems from its rollouts, pods, services,
@@ -250,8 +254,9 @@ func firstNonEmpty(s ...string) string {
 // eventRaw is a core/v1 Event.
 type eventRaw struct {
 	InvolvedObject struct {
-		Kind string `json:"kind"`
-		Name string `json:"name"`
+		Kind      string `json:"kind"`
+		Name      string `json:"name"`
+		Namespace string `json:"namespace"`
 	} `json:"involvedObject"`
 	Reason         string `json:"reason"`
 	Message        string `json:"message"`
@@ -274,7 +279,7 @@ func warningEvents(items []eventRaw, now time.Time) []Event {
 		if err != nil || now.Sub(t) > eventWindow {
 			continue
 		}
-		out = append(out, Event{Kind: e.InvolvedObject.Kind, Name: e.InvolvedObject.Name, Reason: e.Reason, Message: truncate(e.Message, 500), Count: max(e.Count, 1), LastSeen: t.UTC().Format(time.RFC3339)})
+		out = append(out, Event{Namespace: e.InvolvedObject.Namespace, Kind: e.InvolvedObject.Kind, Name: e.InvolvedObject.Name, Reason: e.Reason, Message: truncate(e.Message, 500), Count: max(e.Count, 1), LastSeen: t.UTC().Format(time.RFC3339)})
 	}
 	slices.SortFunc(out, func(a, b Event) int { return strings.Compare(b.LastSeen, a.LastSeen) })
 	merged := out[:0]

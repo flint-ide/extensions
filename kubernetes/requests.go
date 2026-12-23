@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -26,13 +29,21 @@ type args struct {
 	State json.RawMessage `json:"state"`
 }
 
+func decodeParams(params json.RawMessage, a *args) error {
+	if len(params) == 0 || string(params) == "null" {
+		return nil
+	}
+	if err := json.Unmarshal(params, a); err != nil {
+		return &rpcError{Code: -32602, Message: "invalid params: " + err.Error()}
+	}
+	return nil
+}
+
 // request answers the panel's flint.request(method, params).
 func (e *ext) request(ctx context.Context, method string, params json.RawMessage) (any, error) {
 	var a args
-	if len(params) > 0 && string(params) != "null" {
-		if err := json.Unmarshal(params, &a); err != nil {
-			return nil, &rpcError{Code: -32602, Message: "invalid params: " + err.Error()}
-		}
+	if err := decodeParams(params, &a); err != nil {
+		return nil, err
 	}
 	switch method {
 	case "settings":
@@ -49,6 +60,8 @@ func (e *ext) request(ctx context.Context, method string, params json.RawMessage
 		return nil, e.awsLogin(a.Profile)
 	case "awsRefresh":
 		return nil, e.awsRefresh(a.Profile)
+	case "openYaml":
+		return nil, e.openYAML(a)
 	}
 	if handler, ok := terminalRequests[method]; ok {
 		title, argv, err := handler(a)
@@ -77,6 +90,14 @@ func (e *ext) clusterRequest(ctx context.Context, k cluster, method string, a ar
 			return nil, err
 		}
 		return boundOverview(ov, maxAnswer), nil
+	case "configs":
+		return k.Configs(ctx, a.Context, a.Namespace)
+	case "usage":
+		usage, err := k.Usage(ctx, a.Context, a.Namespace)
+		if errors.Is(err, kube.ErrNoMetrics) {
+			return nil, nil // null: nothing to ask for again soon
+		}
+		return usage, err
 	case "restart":
 		return nil, k.RolloutRestart(ctx, a.Context, a.Namespace, a.Kind, a.Name)
 	case "undo":
@@ -181,6 +202,48 @@ func checkAll(errs ...error) error {
 		}
 	}
 	return nil
+}
+
+// yamlTab is the object a YAML tab shows, saved with the tab.
+type yamlTab struct {
+	Context   string `json:"context"`
+	Namespace string `json:"namespace"`
+	Kind      string `json:"kind"`
+	Name      string `json:"name"`
+}
+
+// openYAML opens a tab with one object's YAML (ui/yaml.html).
+func (e *ext) openYAML(a args) error {
+	if !kube.HasYAML(a.Kind) {
+		return fmt.Errorf("cannot show the YAML of a %q", a.Kind)
+	}
+	if err := checkAll(checkScope(a.Context, a.Namespace), checkName(a.Kind, a.Name)); err != nil {
+		return err
+	}
+	tab := yamlTab{Context: a.Context, Namespace: a.Namespace, Kind: a.Kind, Name: a.Name}
+	// A context's name alone can be longer than a tab's key may be.
+	sum := sha256.Sum256([]byte(strings.Join([]string{a.Context, a.Namespace, a.Kind, a.Name}, "\x00")))
+	return e.c.call("window/openTab", map[string]any{"view": yamlID, "key": hex.EncodeToString(sum[:16]), "title": a.Name + ".yaml", "data": tab}, nil)
+}
+
+// yamlRequest answers a YAML tab: its only request reads the object.
+func (e *ext) yamlRequest(ctx context.Context, method string, params json.RawMessage) (any, error) {
+	if method != "yaml" {
+		return nil, &rpcError{Code: -32601, Message: "unknown request " + method}
+	}
+	var a args
+	if err := decodeParams(params, &a); err != nil {
+		return nil, err
+	}
+	k, err := e.kubectl()
+	if err != nil {
+		return nil, err
+	}
+	text, err := k.YAML(ctx, a.Context, a.Namespace, a.Kind, a.Name)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]string{"text": text}, nil
 }
 
 // openTerminal asks Flint for a terminal tab (permission terminal).

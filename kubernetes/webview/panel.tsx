@@ -19,7 +19,8 @@ function Panel() {
   const actions = useActions(kube)
   const ov = state.overview
   const quiet = !!ov && !state.query && isQuiet(ov)
-  const rows = !!ov && (!quiet || hasRows(ov, state.namespace))
+  const configs = state.view === 'resources' && !!(state.configs?.configMaps?.length || state.configs?.secrets?.length)
+  const rows = !!ov && (!quiet || hasRows(ov) || configs)
   const toggleSection = (key: string) => kube.update((s) => ({ ...s, closed: withKey(s.closed, key, !s.closed.has(key)) }))
   const toggleApp = (key: string, open: boolean) => kube.update((s) => ({ ...s, chosen: { ...s.chosen, [key]: open } }))
   const toggleMore = (key: string) => kube.update((s) => ({ ...s, moreProblems: withKey(s.moreProblems, key, !s.moreProblems.has(key)) }))

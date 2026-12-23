@@ -20,7 +20,7 @@ import {
 } from '@flint-ide/ui'
 import { RotateCw, Search, SquareTerminal, Star } from '@flint-ide/ui/icons'
 import type { ReactElement } from 'react'
-import { matches, profileStatus, shortContext } from './kube'
+import { ALL, matches, namespaceLabel, profileStatus, shortContext } from './kube'
 import type { Kube, State } from './store'
 import type { KubeContext, View } from './types'
 
@@ -34,12 +34,12 @@ function Tip({ tip, children }: { tip: string; children: ReactElement }) {
   )
 }
 
-export function Header({ state, kube, onTerminal }: { state: State; kube: Kube; onTerminal: () => void }) {
+export function Header({ state, kube, onTerminal }: { state: State; kube: Kube; onTerminal: (s: State) => void }) {
   return (
     <div className="k-header">
       <span className="k-title">Kubernetes</span>
       <Tip tip="Terminal in this context and namespace">
-        <IconButton variant="ghost" size="sm" aria-label="Terminal in this context and namespace" disabled={!state.context} onClick={onTerminal}>
+        <IconButton variant="ghost" size="sm" aria-label="Terminal in this context and namespace" disabled={!state.context} onClick={() => onTerminal(state)}>
           <SquareTerminal />
         </IconButton>
       </Tip>
@@ -86,7 +86,7 @@ function ContextPicker({ state, kube }: { state: State; kube: Kube }) {
   )
 }
 
-/** A searchable list when the namespaces could be listed, else a field (Enter applies). */
+/** A searchable list, all namespaces first, when they could be listed; else a field (Enter applies, * is all). */
 function NamespacePicker({ state, kube }: { state: State; kube: Kube }) {
   if (state.namespaces.length === 0) {
     return (
@@ -96,7 +96,7 @@ function NamespacePicker({ state, kube }: { state: State; kube: Kube }) {
         className="k-ns-input"
         defaultValue={state.namespace}
         aria-label="Namespace"
-        title="Namespace"
+        title="Namespace (* for all)"
         spellCheck={false}
         onKeyDown={(e) => {
           if (e.key === 'Enter') kube.selectNamespace(e.currentTarget.value.trim())
@@ -106,8 +106,9 @@ function NamespacePicker({ state, kube }: { state: State; kube: Kube }) {
   }
   return (
     <Combobox<string>
-      items={state.namespaces}
+      items={[ALL, ...state.namespaces]}
       value={state.namespace}
+      itemToStringLabel={namespaceLabel}
       onValueChange={(ns: string | null) => {
         if (ns && ns !== state.namespace) kube.selectNamespace(ns)
       }}
@@ -122,7 +123,7 @@ function NamespacePicker({ state, kube }: { state: State; kube: Kube }) {
         <ComboboxList>
           {(ns: string) => (
             <ComboboxItem key={ns} value={ns}>
-              <span className={`k-opt-label${ns === state.namespace ? ' k-strong' : ''}`}>{ns}</span>
+              <span className={`k-opt-label${ns === state.namespace ? ' k-strong' : ''}`}>{namespaceLabel(ns)}</span>
             </ComboboxItem>
           )}
         </ComboboxList>
@@ -173,7 +174,7 @@ const VIEWS = [
 
 export function Pickers({ state, kube }: { state: State; kube: Kube }) {
   const ctx = state.contexts.find((c) => c.name === state.context)
-  const partial = state.overview?.partial || []
+  const partial = [...(state.overview?.partial || []), ...((state.view === 'resources' && state.configs?.partial) || [])]
   return (
     <div className="k-pickers">
       <div className="k-line">
@@ -201,8 +202,7 @@ export function Pickers({ state, kube }: { state: State; kube: Kube }) {
           value={state.view}
           onValueChange={(v) => {
             const view: View = v === 'resources' ? 'resources' : 'apps'
-            kube.patch({ view })
-            kube.saveState({ view })
+            kube.selectView(view)
           }}
         />
         <Input

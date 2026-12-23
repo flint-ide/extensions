@@ -1,8 +1,10 @@
 package kube
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -12,7 +14,8 @@ import (
 	"time"
 )
 
-// Overview is what the Kubernetes panel shows for one namespace.
+// Overview is what the Kubernetes panel shows for one namespace, or for all of
+// them: every object then says its own.
 type Overview struct {
 	Workloads      []Workload      `json:"workloads"`
 	Pods           []Pod           `json:"pods"`
@@ -37,6 +40,7 @@ const (
 
 // Workload is a Deployment, StatefulSet or DaemonSet with its rollout state.
 type Workload struct {
+	Namespace string   `json:"namespace"`
 	Kind      string   `json:"kind"`
 	Name      string   `json:"name"`
 	Ready     int      `json:"ready"`
@@ -58,6 +62,7 @@ type Workload struct {
 
 // Pod is a pod with the status kubectl get pods shows and what's wrong with it.
 type Pod struct {
+	Namespace  string   `json:"namespace"`
 	Name       string   `json:"name"`
 	Status     string   `json:"status"` // Running, Pending, CrashLoopBackOff, Completed, Terminating…
 	Healthy    bool     `json:"healthy"`
@@ -70,6 +75,8 @@ type Pod struct {
 	Containers []string `json:"containers"`
 	Ports      []int    `json:"ports"`
 	Created    string   `json:"created"`
+	// Resources are the containers' requests and limits, summed.
+	Resources Resources `json:"resources"`
 	// Problem explains an unhealthy pod: "OOMKilled (exit 137) in app", the
 	// image pull error, a container not ready…
 	Problem string `json:"problem,omitempty"`
@@ -81,6 +88,7 @@ type Pod struct {
 
 // Service is a Service with its ports and how many ready pods back it.
 type Service struct {
+	Namespace string        `json:"namespace"`
 	Name      string        `json:"name"`
 	Type      string        `json:"type"`
 	ClusterIP string        `json:"clusterIP"`
@@ -104,12 +112,13 @@ type ServicePort struct {
 
 // Ingress routes hosts and paths to Services.
 type Ingress struct {
-	Name    string         `json:"name"`
-	Class   string         `json:"class,omitempty"`
-	Routes  []IngressRoute `json:"routes"`
-	TLS     bool           `json:"tls"`
-	Address string         `json:"address,omitempty"`
-	App     string         `json:"app"`
+	Namespace string         `json:"namespace"`
+	Name      string         `json:"name"`
+	Class     string         `json:"class,omitempty"`
+	Routes    []IngressRoute `json:"routes"`
+	TLS       bool           `json:"tls"`
+	Address   string         `json:"address,omitempty"`
+	App       string         `json:"app"`
 
 	labels map[string]string
 }
@@ -124,21 +133,23 @@ type IngressRoute struct {
 
 // Job is a Job or a CronJob.
 type Job struct {
-	Kind     string `json:"kind"`
-	Name     string `json:"name"`
-	Status   string `json:"status"`
-	Schedule string `json:"schedule,omitempty"`
-	Created  string `json:"created"`
+	Namespace string `json:"namespace"`
+	Kind      string `json:"kind"`
+	Name      string `json:"name"`
+	Status    string `json:"status"`
+	Schedule  string `json:"schedule,omitempty"`
+	Created   string `json:"created"`
 }
 
 // Event is a recent Warning event about an object of the namespace.
 type Event struct {
-	Kind     string `json:"kind"`
-	Name     string `json:"name"`
-	Reason   string `json:"reason"`
-	Message  string `json:"message"`
-	Count    int    `json:"count"`
-	LastSeen string `json:"lastSeen"`
+	Namespace string `json:"namespace"`
+	Kind      string `json:"kind"`
+	Name      string `json:"name"`
+	Reason    string `json:"reason"`
+	Message   string `json:"message"`
+	Count     int    `json:"count"`
+	LastSeen  string `json:"lastSeen"`
 }
 
 // Kustomization is a Flux kustomize.toolkit.fluxcd.io Kustomization.
@@ -159,38 +170,42 @@ const (
 	maxEvents = 200
 )
 
-// Overview lists a namespace's objects, recent warnings and Flux state, and
+// Overview lists the objects of a namespace (or AllNamespaces), recent warnings and Flux state, and
 // groups them into apps. What can't be read is named in Partial; it is an
 // error only when none of the core kinds can be.
 func (k *Kubectl) Overview(ctx context.Context, kubeContext, namespace string) (Overview, error) {
-	args, err := scope(kubeContext, namespace)
-	if err != nil {
-		return Overview{}, err
-	}
-	allArgs, _ := scope(kubeContext, "")
 	type result struct {
 		out []byte
 		err error
 	}
 	var wg sync.WaitGroup
 	results := make([]result, 4)
-	calls := [][]string{
-		append(slices.Clone(args), "get", coreKinds, "-o", "json"),
-		append(slices.Clone(args), "get", "ingresses", "-o", "json"),
-		append(slices.Clone(args), "get", "events", "--field-selector=type=Warning", "-o", "json"),
-		append(slices.Clone(allArgs), "get", "kustomizations.kustomize.toolkit.fluxcd.io", "--all-namespaces", "-o", "json"),
-	}
-	for i, call := range calls {
+	for i, call := range []struct {
+		namespace string
+		command   []string
+	}{
+		{namespace, []string{"get", coreKinds, "-o", "json"}},
+		{namespace, []string{"get", "ingresses", "-o", "json"}},
+		{namespace, []string{"get", "events", "--field-selector=type=Warning", "-o", "json"}},
+		{AllNamespaces, []string{"get", "kustomizations.kustomize.toolkit.fluxcd.io", "-o", "json"}},
+	} {
+		args, err := list(kubeContext, call.namespace, call.command...)
+		if err != nil {
+			return Overview{}, err
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			out, err := k.run(ctx, readTimeout, call...)
+			out, err := k.run(ctx, readTimeout, args...)
 			results[i] = result{out, err}
 		}()
 	}
 	wg.Wait()
 	partial, ok := readable(results[0].err)
 	if !ok {
+		if namespace == AllNamespaces && len(partial) > 0 {
+			return Overview{}, ErrNoClusterWide
+		}
 		return Overview{}, results[0].err
 	}
 	core, err := parseItems(results[0].out)
@@ -223,6 +238,10 @@ func (k *Kubectl) Overview(ctx context.Context, kubeContext, namespace string) (
 	}
 	return ov, nil
 }
+
+// ErrNoClusterWide: the user's rights end at single namespaces. The panel shows
+// it as it is.
+var ErrNoClusterWide = errors.New("Your account may not list resources in all namespaces of this cluster. Pick one namespace.")
 
 // forbidden is kubectl's line for a kind the user may not list.
 var forbidden = regexp.MustCompile(`^Error from server \(Forbidden\): .* cannot list resource "([a-z.]+)"`)
@@ -262,12 +281,77 @@ func parseOverview(data []byte) (Overview, error) {
 	return buildOverview(items, nil, nil, nil, time.Now()), nil
 }
 
-// buildOverview turns raw objects into the panel's model and groups apps.
+// buildOverview turns raw objects into the panel's model and groups apps. Each
+// namespace is worked out on its own, so owners, selectors, events and apps of
+// the same name in different namespaces never mix.
 func buildOverview(core, ingresses []object, events []eventRaw, kustomizations []object, now time.Time) Overview {
+	type raw struct {
+		core, ingresses []object
+		events          []eventRaw
+	}
+	byNamespace := map[string]*raw{}
+	in := func(namespace string) *raw {
+		if byNamespace[namespace] == nil {
+			byNamespace[namespace] = &raw{}
+		}
+		return byNamespace[namespace]
+	}
+	for _, o := range core {
+		r := in(o.Metadata.Namespace)
+		r.core = append(r.core, o)
+	}
+	for _, o := range ingresses {
+		r := in(o.Metadata.Namespace)
+		r.ingresses = append(r.ingresses, o)
+	}
+	for _, e := range events {
+		r := in(e.InvolvedObject.Namespace)
+		r.events = append(r.events, e)
+	}
 	ov := Overview{
 		Workloads: []Workload{}, Pods: []Pod{}, Services: []Service{}, Ingresses: []Ingress{}, Jobs: []Job{},
 		Events: []Event{}, Kustomizations: []Kustomization{}, Apps: []App{}, Partial: []string{},
 	}
+	for _, o := range kustomizations {
+		ov.Kustomizations = append(ov.Kustomizations, kustomization(o))
+	}
+	for namespace, r := range byNamespace {
+		one := buildNamespace(namespace, r.core, r.ingresses, warningEvents(r.events, now), ov.Kustomizations)
+		ov.Workloads = append(ov.Workloads, one.Workloads...)
+		ov.Pods = append(ov.Pods, one.Pods...)
+		ov.Services = append(ov.Services, one.Services...)
+		ov.Ingresses = append(ov.Ingresses, one.Ingresses...)
+		ov.Jobs = append(ov.Jobs, one.Jobs...)
+		ov.Events = append(ov.Events, one.Events...)
+		ov.Apps = append(ov.Apps, one.Apps...)
+	}
+	slices.SortFunc(ov.Workloads, func(a, b Workload) int {
+		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Namespace, b.Namespace), cmp.Compare(a.Kind, b.Kind))
+	})
+	slices.SortFunc(ov.Pods, func(a, b Pod) int {
+		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Namespace, b.Namespace))
+	})
+	slices.SortFunc(ov.Services, func(a, b Service) int {
+		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Namespace, b.Namespace))
+	})
+	slices.SortFunc(ov.Ingresses, func(a, b Ingress) int {
+		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Namespace, b.Namespace))
+	})
+	slices.SortFunc(ov.Jobs, func(a, b Job) int {
+		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Namespace, b.Namespace), cmp.Compare(a.Kind, b.Kind))
+	})
+	slices.SortFunc(ov.Events, func(a, b Event) int {
+		return cmp.Or(cmp.Compare(b.LastSeen, a.LastSeen), cmp.Compare(a.Namespace, b.Namespace), cmp.Compare(a.Name, b.Name))
+	})
+	ov.Events = ov.Events[:min(len(ov.Events), maxEvents)]
+	sortApps(ov.Apps)
+	return ov
+}
+
+// buildNamespace is buildOverview for the objects of one namespace; its lists
+// are not sorted yet, except the events.
+func buildNamespace(namespace string, core, ingresses []object, events []Event, kustomizations []Kustomization) Overview {
+	ov := Overview{Events: events, Kustomizations: kustomizations}
 	// ReplicaSet → (Deployment, revision), to place pods and spot old ones.
 	type rsInfo struct{ owner, revision string }
 	replicaSets := map[string]rsInfo{}
@@ -289,13 +373,13 @@ func buildOverview(core, ingresses []object, events []eventRaw, kustomizations [
 			if len(o.Metadata.OwnerReferences) > 0 && o.Metadata.OwnerReferences[0].Kind == "CronJob" {
 				continue // runs of a CronJob: shown as the CronJob
 			}
-			ov.Jobs = append(ov.Jobs, Job{Kind: "Job", Name: o.Metadata.Name, Status: jobStatus(o), Created: o.Metadata.CreationTimestamp})
+			ov.Jobs = append(ov.Jobs, Job{Namespace: namespace, Kind: "Job", Name: o.Metadata.Name, Status: jobStatus(o), Created: o.Metadata.CreationTimestamp})
 		case "CronJob":
 			status := "scheduled"
 			if o.Spec.Suspend != nil && *o.Spec.Suspend {
 				status = "suspended"
 			}
-			ov.Jobs = append(ov.Jobs, Job{Kind: "CronJob", Name: o.Metadata.Name, Status: status, Schedule: o.Spec.Schedule, Created: o.Metadata.CreationTimestamp})
+			ov.Jobs = append(ov.Jobs, Job{Namespace: namespace, Kind: "CronJob", Name: o.Metadata.Name, Status: status, Schedule: o.Spec.Schedule, Created: o.Metadata.CreationTimestamp})
 		}
 	}
 	for _, o := range core {
@@ -328,22 +412,21 @@ func buildOverview(core, ingresses []object, events []eventRaw, kustomizations [
 	for _, o := range ingresses {
 		ov.Ingresses = append(ov.Ingresses, ingress(o))
 	}
-	for _, o := range kustomizations {
-		ov.Kustomizations = append(ov.Kustomizations, kustomization(o))
-	}
-	ov.Events = warningEvents(events, now)
+	// Members of an app are listed by name.
 	slices.SortFunc(ov.Workloads, func(a, b Workload) int { return strings.Compare(a.Name, b.Name) })
 	slices.SortFunc(ov.Pods, func(a, b Pod) int { return strings.Compare(a.Name, b.Name) })
 	slices.SortFunc(ov.Services, func(a, b Service) int { return strings.Compare(a.Name, b.Name) })
 	slices.SortFunc(ov.Ingresses, func(a, b Ingress) int { return strings.Compare(a.Name, b.Name) })
-	slices.SortFunc(ov.Jobs, func(a, b Job) int { return strings.Compare(a.Name, b.Name) })
 	ov.Apps = groupApps(&ov)
+	for i := range ov.Apps {
+		ov.Apps[i].Namespace = namespace
+	}
 	return ov
 }
 
 func workload(o object) Workload {
 	w := Workload{
-		Kind: o.Kind, Name: o.Metadata.Name, Created: o.Metadata.CreationTimestamp, Images: []string{},
+		Namespace: o.Metadata.Namespace, Kind: o.Kind, Name: o.Metadata.Name, Created: o.Metadata.CreationTimestamp, Images: []string{},
 		labels: o.Metadata.Labels, selector: selectorLabels(o.Spec.Selector, o.Kind), templateLabels: o.Spec.Template.Metadata.Labels,
 	}
 	for _, c := range o.Spec.Template.Spec.Containers {
@@ -413,7 +496,7 @@ func rollout(o object, w Workload) (string, string) {
 
 // pod derives the status the way kubectl get pods prints it, and the problem.
 func pod(o object) Pod {
-	p := Pod{Name: o.Metadata.Name, Status: o.Status.Phase, Node: o.Spec.NodeName, Created: o.Metadata.CreationTimestamp, Containers: []string{}, Ports: []int{}, labels: o.Metadata.Labels}
+	p := Pod{Namespace: o.Metadata.Namespace, Name: o.Metadata.Name, Status: o.Status.Phase, Node: o.Spec.NodeName, Created: o.Metadata.CreationTimestamp, Containers: []string{}, Ports: []int{}, labels: o.Metadata.Labels}
 	for _, c := range o.Spec.Containers {
 		p.Containers = append(p.Containers, c.Name)
 		for _, port := range c.Ports {
@@ -421,6 +504,7 @@ func pod(o object) Pod {
 		}
 	}
 	p.Total = len(o.Spec.Containers)
+	p.Resources = resourcesOf(o.Spec.Containers)
 	var problems []string
 	for _, cs := range o.Status.ContainerStatuses {
 		p.Restarts += cs.RestartCount
@@ -483,7 +567,7 @@ func describeState(name string, now, last *containerState) string {
 }
 
 func service(o object) Service {
-	s := Service{Name: o.Metadata.Name, Type: o.Spec.Type, ClusterIP: o.Spec.ClusterIP, Ports: []ServicePort{}, labels: o.Metadata.Labels, selector: selectorLabels(o.Spec.Selector, "Service")}
+	s := Service{Namespace: o.Metadata.Namespace, Name: o.Metadata.Name, Type: o.Spec.Type, ClusterIP: o.Spec.ClusterIP, Ports: []ServicePort{}, labels: o.Metadata.Labels, selector: selectorLabels(o.Spec.Selector, "Service")}
 	for _, p := range o.Spec.Ports {
 		s.Ports = append(s.Ports, ServicePort{Port: p.Port, Target: strings.Trim(string(p.TargetPort), `"`), Protocol: p.Protocol, NodePort: p.NodePort})
 	}
@@ -491,7 +575,7 @@ func service(o object) Service {
 }
 
 func ingress(o object) Ingress {
-	in := Ingress{Name: o.Metadata.Name, Class: o.Spec.IngressClassName, Routes: []IngressRoute{}, TLS: len(o.Spec.TLS) > 0, labels: o.Metadata.Labels}
+	in := Ingress{Namespace: o.Metadata.Namespace, Name: o.Metadata.Name, Class: o.Spec.IngressClassName, Routes: []IngressRoute{}, TLS: len(o.Spec.TLS) > 0, labels: o.Metadata.Labels}
 	port := func(b *ingressBackend) string {
 		if b.Port.Name != "" {
 			return b.Port.Name

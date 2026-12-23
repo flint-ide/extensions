@@ -1,0 +1,62 @@
+/* A YAML tab, on Flint's theme variables. */
+
+#root,
+.y-view {
+  height: 100%;
+}
+body {
+  background: var(--bg-editor);
+}
+.y-view {
+  display: flex;
+  flex-direction: column;
+}
+.y-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg-muted);
+}
+.y-title b {
+  font-weight: 600;
+  color: var(--fg);
+}
+.y-text {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+  padding: 8px 0 16px;
+  font-family: var(--font-mono);
+  font-size: var(--editor-font-size, 13px);
+  line-height: 1.5;
+  color: var(--fg);
+  user-select: text;
+  -webkit-user-select: text;
+  outline: none;
+}
+.y-line {
+  padding: 0 16px;
+  white-space: pre;
+  min-height: 1.5em;
+}
+.y-property {
+  color: var(--syn-property);
+}
+.y-punct {
+  color: var(--syn-punct);
+}
+.y-string {
+  color: var(--syn-string);
+}
+.y-number {
+  color: var(--syn-number);
+}
+.y-keyword {
+  color: var(--syn-keyword);
+}
+.y-comment {
+  color: var(--syn-comment);
+}
+.y-alert {
+  margin: 12px 16px;
+}

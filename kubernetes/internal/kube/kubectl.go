@@ -78,6 +78,26 @@ func scope(kubeContext, namespace string) ([]string, error) {
 	return args, nil
 }
 
+// AllNamespaces as a namespace means every namespace of the cluster. Only what
+// lists takes it; scope refuses it, so an action always names one namespace.
+const AllNamespaces = "*"
+
+// list is the argv of a listing command in namespace, or in all of them.
+func list(kubeContext, namespace string, command ...string) ([]string, error) {
+	all := namespace == AllNamespaces
+	if all {
+		namespace = ""
+	}
+	args, err := scope(kubeContext, namespace)
+	if err != nil {
+		return nil, err
+	}
+	if args = append(args, command...); all {
+		args = append(args, "--all-namespaces") // a flag of the command, not of kubectl
+	}
+	return args, nil
+}
+
 // Context names are free-form (EKS uses ARNs); only control characters and a
 // leading dash are refused.
 func validContext(s string) bool {

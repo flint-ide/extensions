@@ -1,5 +1,10 @@
 // Pure helpers (Flint's frontend/src/features/kubernetes/kube.ts and lib/aws.ts).
-import type { AwsProfile, Pod, Tone, Workload } from './types'
+import type { AwsProfile, Pod, Tone, Usage, Workload } from './types'
+
+/** The namespace that stands for all of them (kube.AllNamespaces). */
+export const ALL = '*'
+
+export const namespaceLabel = (ns: string): string => (ns === ALL ? 'All namespaces' : ns)
 
 /** A readable context name: EKS ARNs become "cluster (account)", GKE names "cluster (project)". */
 export function shortContext(name: string): string {
@@ -20,6 +25,35 @@ export function age(created: string, now: number): string {
   if (s < 86400) return `${Math.floor(s / 3600)}h`
   return `${Math.floor(s / 86400)}d`
 }
+
+/** Millicores as kubectl top shows them, whole cores from 10 on: "212m", "1.5", "12". */
+export const cpuText = (m: number): string => (m < 1000 ? `${m}m` : `${Number((m / 1000).toFixed(m < 10000 ? 1 : 0))}`)
+
+/** Bytes in the unit people write limits in: "180Mi", "1.5Gi". */
+export function memoryText(bytes: number): string {
+  const mi = bytes / 2 ** 20
+  return mi < 1024 ? `${Math.round(mi)}Mi` : `${Number((mi / 1024).toFixed(1))}Gi`
+}
+
+/** A pod's usage, with its requests and limits for the tooltip; tight: its memory is close to the limit. */
+export function usageText(p: Pod, u: Usage): { readonly text: string; readonly title: string; readonly tight: boolean } {
+  const r = p.resources
+  const of = (request: number | undefined, limit: number | undefined, show: (n: number) => string) =>
+    [request && `requested ${show(request)}`, limit ? `limit ${show(limit)}` : 'no limit'].filter(Boolean).join(', ')
+  return {
+    text: `${cpuText(u.cpu)} ${memoryText(u.memory)}`,
+    title: `CPU ${cpuText(u.cpu)} (${of(r.cpuRequest, r.cpuLimit, cpuText)})\nMemory ${memoryText(u.memory)} (${of(r.memoryRequest, r.memoryLimit, memoryText)})`,
+    tight: !!r.memoryLimit && u.memory >= 0.9 * r.memoryLimit,
+  }
+}
+
+type Named = { readonly namespace: string; readonly name: string }
+
+/** A row's key: names repeat across kinds and namespaces. */
+export const rowKey = (kind: string, o: Named): string => `${o.namespace}/${kind}/${o.name}`
+
+/** An app's key: unique within its namespace only. */
+export const appKey = (a: { readonly namespace: string; readonly key: string }): string => `${a.namespace}/${a.key}`
 
 export const resourceRef = (kind: string, name: string): string => `${kind.toLowerCase()}/${name}`
 

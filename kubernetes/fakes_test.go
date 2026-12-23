@@ -19,6 +19,8 @@ type fakeCluster struct {
 	ov       kube.Overview
 	err      error
 	diag     string
+	configs  kube.Configs
+	usage    []kube.Usage
 	asked    []string
 }
 
@@ -45,6 +47,18 @@ func (f *fakeCluster) Namespaces(_ context.Context, c string) ([]string, error) 
 func (f *fakeCluster) Overview(_ context.Context, c, ns string) (kube.Overview, error) {
 	f.note("overview " + c + "/" + ns)
 	return f.ov, f.err
+}
+func (f *fakeCluster) Configs(_ context.Context, c, ns string) (kube.Configs, error) {
+	f.note("configs " + c + "/" + ns)
+	return f.configs, f.err
+}
+func (f *fakeCluster) Usage(_ context.Context, c, ns string) ([]kube.Usage, error) {
+	f.note("usage " + c + "/" + ns)
+	return f.usage, f.err
+}
+func (f *fakeCluster) YAML(_ context.Context, c, ns, kind, name string) (string, error) {
+	f.note("yaml " + c + "/" + ns + " " + kind + "/" + name)
+	return "kind: " + kind + "\n", f.err
 }
 func (f *fakeCluster) RolloutRestart(_ context.Context, c, ns, kind, name string) error {
 	f.note("restart " + c + "/" + ns + " " + kind + "/" + name)

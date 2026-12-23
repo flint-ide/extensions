@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -73,6 +74,76 @@ func TestReadRequests(t *testing.T) {
 	k.err = errBoom
 	if _, err := webview(e, "overview", map[string]string{"context": "dev", "namespace": "shop"}); err == nil || err.Error() != "boom" {
 		t.Errorf("error = %v", err)
+	}
+}
+
+func TestConfigsAndUsage(t *testing.T) {
+	k := &fakeCluster{configs: kube.Configs{Secrets: []kube.Config{{Name: "web", Keys: []string{"PASSWORD"}}}}, usage: []kube.Usage{{Namespace: "shop", Pod: "web-1", CPU: 212}}}
+	e, _ := testExt(t, k)
+	all := map[string]string{"context": "dev", "namespace": kube.AllNamespaces}
+	got, err := webview(e, "configs", all)
+	if err != nil || decode[kube.Configs](t, got).Secrets[0].Keys[0] != "PASSWORD" {
+		t.Errorf("configs = %s, %v", got, err)
+	}
+	got, err = webview(e, "usage", all)
+	if err != nil || decode[[]kube.Usage](t, got)[0].CPU != 212 {
+		t.Errorf("usage = %s, %v", got, err)
+	}
+	// No metrics-server is an answer (null), not an error to show.
+	k.err = kube.ErrNoMetrics
+	if got, err = webview(e, "usage", all); err != nil || string(got.(json.RawMessage)) != "null" {
+		t.Errorf("without metrics: %s, %v", got, err)
+	}
+	k.err = errBoom
+	if _, err = webview(e, "usage", all); err == nil {
+		t.Error("an unreachable cluster's usage was answered")
+	}
+	if want := []string{"configs dev/*", "usage dev/*", "usage dev/*", "usage dev/*"}; !slices.Equal(k.calls(), want) {
+		t.Errorf("asked %v", k.calls())
+	}
+}
+
+func TestYAMLTab(t *testing.T) {
+	k := &fakeCluster{}
+	e, f := testExt(t, k)
+	target := map[string]string{"context": "arn:aws:eks:eu-central-1:1:cluster/prod", "namespace": "shop", "kind": "Secret", "name": "web"}
+	if _, err := webview(e, "openYaml", target); err != nil {
+		t.Fatal(err)
+	}
+	var tab struct {
+		View, Key, Title string
+		Data             map[string]string
+	}
+	f.lastCall(t, "window/openTab", &tab)
+	if tab.View != yamlID || len(tab.Key) != 32 || tab.Title != "web.yaml" || !maps.Equal(tab.Data, target) {
+		t.Errorf("tab %+v", tab)
+	}
+	// The tab's page asks with the data it was opened with.
+	ask := func(method string) (any, error) {
+		return e.handle("webview/request", raw(map[string]any{"view": yamlID, "key": tab.Key, "method": method, "params": tab.Data}))
+	}
+	got, err := ask("yaml")
+	if err != nil || decode[map[string]string](t, got)["text"] != "kind: Secret\n" {
+		t.Errorf("yaml = %s, %v", got, err)
+	}
+	if !slices.Equal(k.calls(), []string{"yaml " + target["context"] + "/shop Secret/web"}) {
+		t.Errorf("asked %v", k.calls())
+	}
+	if _, err := ask("deletePod"); err == nil {
+		t.Error("a YAML tab may only read")
+	}
+	n := f.callCount()
+	for _, bad := range []map[string]string{
+		{"context": "dev", "namespace": "shop", "kind": "Node", "name": "a"},
+		{"context": "dev", "namespace": kube.AllNamespaces, "kind": "Pod", "name": "a"},
+		{"context": "dev", "namespace": "shop", "kind": "Pod", "name": "-A"},
+	} {
+		if _, err := webview(e, "openYaml", bad); err == nil {
+			t.Errorf("%v accepted", bad)
+		}
+	}
+	if f.callCount() != n {
+		t.Error("a refused request opened a tab")
 	}
 }
 
@@ -185,6 +256,7 @@ func TestTerminalRequests(t *testing.T) {
 		{"logs", map[string]any{"context": "-x", "namespace": "a", "target": "pod/a"}},
 		{"logs", map[string]any{"context": "dev", "namespace": "a", "target": "--all"}},
 		{"logs", map[string]any{"context": "dev", "namespace": "A B", "target": "pod/a"}},
+		{"logs", map[string]any{"context": "dev", "namespace": "*", "target": "pod/a"}},
 		{"exec", map[string]any{"context": "dev", "pod": "-it"}},
 		{"exec", map[string]any{"context": "dev", "pod": "a", "container": "--x"}},
 		{"describe", map[string]any{"context": "dev", "kind": "Pod", "name": "-v"}},
@@ -278,12 +350,12 @@ func TestStateIsRemembered(t *testing.T) {
 	if err != nil || decode[uiState](t, got).View != viewApps {
 		t.Fatalf("empty state = %s, %v", got, err)
 	}
-	in := map[string]any{"context": "dev", "view": "resources", "namespaces": map[string]string{"dev": "shop", "bad": "Not A Name"}}
+	in := map[string]any{"context": "dev", "view": "resources", "namespaces": map[string]string{"dev": "shop", "prod": "*", "bad": "Not A Name"}}
 	if _, err := webview(e, "saveState", map[string]any{"state": in}); err != nil {
 		t.Fatal(err)
 	}
 	s := decode[uiState](t, must(webview(e, "state", nil)))
-	if s.Context != "dev" || s.View != viewResources || len(s.Namespaces) != 1 || s.Namespaces["dev"] != "shop" {
+	if s.Context != "dev" || s.View != viewResources || len(s.Namespaces) != 2 || s.Namespaces["dev"] != "shop" || s.Namespaces["prod"] != kube.AllNamespaces {
 		t.Errorf("state = %+v", s)
 	}
 	if _, err := webview(e, "saveState", map[string]any{"state": strings.Repeat("x", maxStateBytes)}); err == nil {
