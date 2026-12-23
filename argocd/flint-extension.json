@@ -1,0 +1,52 @@
+{
+  "contract": 1,
+  "id": "flint.argocd",
+  "name": "Argo CD",
+  "version": "0.1.0",
+  "publisher": "Flint",
+  "description": "Argo CD applications of a Kubernetes context through kubectl, without the argocd CLI or an API token: sync and health, out-of-sync resources, why the last sync failed, refresh and sync, a degraded application handed to the agent, and a status tool for agents.",
+  "run": { "command": "argocd-ext", "env": ["KUBECONFIG", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE", "AWS_PROFILE", "AWS_REGION", "AWS_DEFAULT_REGION", "AWS_CA_BUNDLE", "SAML2AWS_CONFIGFILE", "GOOGLE_APPLICATION_CREDENTIALS", "CLOUDSDK_CONFIG", "AZURE_CONFIG_DIR"], "sandbox": { "mode": "none" } },
+  "activation": ["onView:flint.argocd.apps", "onView:flint.argocd.scope", "onCommand:flint.argocd.refresh", "onCommand:flint.argocd.chooseScope", "onCommand:flint.argocd.askAgent", "onAgentTool:status"],
+  "permissions": ["terminal", "agent.ask"],
+  "contributes": {
+    "commands": [
+      { "id": "flint.argocd.refresh", "title": "Refresh Applications", "category": "Argo CD" },
+      { "id": "flint.argocd.chooseScope", "title": "Choose Context and Namespace…", "category": "Argo CD" },
+      { "id": "flint.argocd.askAgent", "title": "Ask the Agent about the Failed Application", "category": "Argo CD" }
+    ],
+    "panels": [
+      { "id": "flint.argocd.apps", "title": "Argo CD", "icon": "updown", "order": 22, "view": "tree" }
+    ],
+    "tabViews": [
+      { "id": "flint.argocd.scope", "title": "Argo CD: Context and Namespace", "icon": "updown", "view": "form" }
+    ],
+    "settings": {
+      "title": "Argo CD",
+      "properties": {
+        "refreshSeconds": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 600,
+          "default": 15,
+          "title": "Refresh every (seconds)",
+          "description": "How often the panel re-reads the applications while it is visible."
+        }
+      }
+    },
+    "agentTools": [
+      {
+        "name": "status",
+        "title": "Argo CD applications",
+        "description": "The Argo CD applications that need attention in the Kubernetes context chosen in the Argo CD panel (or the one asked for): sync and health, source, the last operation's error, conditions, and the resources that are out of sync or unhealthy. Read-only; no manifests or secrets.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "namespace": { "type": "string", "description": "Where the Application objects are, usually argocd. Default: the panel's namespace, or all of them." },
+            "application": { "type": "string", "description": "Only the applications of this name, also when they are fine." }
+          },
+          "additionalProperties": false
+        }
+      }
+    ]
+  }
+}
