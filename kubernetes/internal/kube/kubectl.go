@@ -39,7 +39,9 @@ func New() (*Kubectl, error) {
 	return &Kubectl{bin: bin}, nil
 }
 
-// run executes kubectl with args; stderr becomes the error text.
+// run executes kubectl with args; stderr becomes the error text. A failed call
+// still returns what kubectl printed: get of several kinds lists the readable
+// ones and fails for the others (see readable).
 func (k *Kubectl) run(ctx context.Context, timeout time.Duration, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -55,7 +57,7 @@ func (k *Kubectl) run(ctx context.Context, timeout time.Duration, args ...string
 		if msg == "" {
 			msg = err.Error()
 		}
-		return nil, errors.New(msg)
+		return out, errors.New(msg)
 	}
 	return out, nil
 }

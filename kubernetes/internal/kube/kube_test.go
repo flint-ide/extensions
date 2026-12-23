@@ -137,3 +137,43 @@ func TestRejectsUnsafeInput(t *testing.T) {
 		t.Fatalf("kubectl was called: %s", b)
 	}
 }
+
+// One kind the user may not list hides only that kind: kubectl prints the
+// others and exits with 1.
+func TestOverviewWithForbiddenKinds(t *testing.T) {
+	denied := func(kinds ...string) string {
+		s := ""
+		for _, k := range kinds {
+			s += `echo 'Error from server (Forbidden): ` + k + ` is forbidden: User "dev" cannot list resource "` + k + `" in API group "x" in the namespace "shop"' >&2` + "\n"
+		}
+		return s
+	}
+	all := strings.Split(coreKinds, ",")
+	pods := `echo '{"items":[{"kind":"Pod","metadata":{"name":"web"},"status":{"phase":"Running"}}]}'` + "\n"
+	tests := []struct {
+		name, stderr string
+		wantErr      bool
+		partial      string
+	}{
+		{"some kinds", denied("jobs", "cronjobs"), false, "jobs cronjobs"},
+		{"every kind", denied(all...), true, ""},
+		{"another error too", denied("jobs") + "echo 'error: You must be logged in to the server (Unauthorized)' >&2\n", true, ""},
+		{"unreachable", "echo 'Unable to connect to the server: dial tcp: i/o timeout' >&2\n", true, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			bin := filepath.Join(t.TempDir(), "kubectl")
+			script := "#!/bin/sh\ncase \"$*\" in *" + coreKinds + "*) ;; *) echo '{\"items\":[]}'; exit 0;; esac\n" + pods + tt.stderr + "exit 1\n"
+			if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			ov, err := (&Kubectl{bin: bin}).Overview(t.Context(), "c", "shop")
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v", err)
+			}
+			if err == nil && (len(ov.Pods) != 1 || strings.Join(ov.Partial, " ") != tt.partial) {
+				t.Errorf("pods %d, partial %v", len(ov.Pods), ov.Partial)
+			}
+		})
+	}
+}

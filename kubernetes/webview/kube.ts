@@ -45,6 +45,13 @@ export function matches(query: string, ...fields: readonly (string | undefined |
   return !q || fields.some((f) => !!f && f.toLowerCase().includes(q))
 }
 
+/** The namespaces besides the shown one, the cluster's own (kube-…) last. */
+export function otherNamespaces(all: readonly string[], shown: string): readonly string[] {
+  const system = (ns: string) => ns.startsWith('kube-')
+  const others = all.filter((ns) => ns !== shown)
+  return [...others.filter((ns) => !system(ns)), ...others.filter(system)]
+}
+
 export type Badge = { readonly text: string; readonly tone: Tone; readonly title: string }
 
 export function rolloutBadge(w: Workload): Badge {

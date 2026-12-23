@@ -7,6 +7,7 @@ import { AppsView } from './AppsView'
 import { ConfirmProvider } from './Confirm'
 import { Notices } from './Notices'
 import { Header, Pickers } from './Pickers'
+import { hasRows, isQuiet, QuietNamespace } from './QuietNamespace'
 import { ResourcesView } from './ResourcesView'
 import { useKube, withKey } from './store'
 import './panel.css'
@@ -17,6 +18,8 @@ function Panel() {
   const { state, kube } = useKube()
   const actions = useActions(kube)
   const ov = state.overview
+  const quiet = !!ov && !state.query && isQuiet(ov)
+  const rows = !!ov && (!quiet || hasRows(ov, state.namespace))
   const toggleSection = (key: string) => kube.update((s) => ({ ...s, closed: withKey(s.closed, key, !s.closed.has(key)) }))
   const toggleApp = (key: string, open: boolean) => kube.update((s) => ({ ...s, chosen: { ...s.chosen, [key]: open } }))
   const toggleMore = (key: string) => kube.update((s) => ({ ...s, moreProblems: withKey(s.moreProblems, key, !s.moreProblems.has(key)) }))
@@ -27,8 +30,9 @@ function Panel() {
       <Pickers state={state} kube={kube} />
       <div className="k-tree" id={TREE_ID}>
         <Notices state={state} kube={kube} />
-        {ov && state.view === 'apps' && <AppsView ov={ov} state={state} actions={actions} onApp={toggleApp} onMore={toggleMore} />}
-        {ov && state.view === 'resources' && <ResourcesView ov={ov} state={state} actions={actions} onToggle={toggleSection} />}
+        {quiet && <QuietNamespace state={state} kube={kube} />}
+        {ov && rows && state.view === 'apps' && <AppsView ov={ov} state={state} actions={actions} onApp={toggleApp} onMore={toggleMore} />}
+        {ov && rows && state.view === 'resources' && <ResourcesView ov={ov} state={state} actions={actions} onToggle={toggleSection} />}
       </div>
     </div>
   )
