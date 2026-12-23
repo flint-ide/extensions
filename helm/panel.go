@@ -25,7 +25,7 @@ const (
 	maxLabel     = 200
 	maxText      = 2000
 	maxPrompt    = 20000
-	patience     = 3500 * time.Millisecond // Flint waits 5 s for a view
+	patience     = 2500 * time.Millisecond // Flint waits 5 s for a view, the start of this program included
 	freshFor     = 2 * time.Second         // the views Flint asks for together share a read
 	minRefresh   = 5
 	maxRefresh   = 600
@@ -221,7 +221,9 @@ type field struct {
 // of the contexts, or a text field when they don't fit one or can't be read.
 func (p *panel) scopeForm() map[string]any {
 	s := p.chosen()
-	names, current, err := p.contexts(p.ctx)
+	ctx, cancel := context.WithTimeout(p.ctx, patience)
+	defer cancel()
+	names, current, err := p.contexts(ctx)
 	about := "The kubeconfig's current context follows kubectl config use-context."
 	if current != "" {
 		about = "The kubeconfig's current context is " + current + "."
