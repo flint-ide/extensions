@@ -65,6 +65,9 @@ type object struct {
 		} `json:"tls"`
 	} `json:"spec"`
 	Status struct {
+		// Job: pod count. CronJob: list of active Job references.
+		Active json.RawMessage `json:"active"`
+
 		Phase                  string      `json:"phase"`
 		Replicas               int         `json:"replicas"`
 		ReadyReplicas          int         `json:"readyReplicas"`
@@ -77,7 +80,6 @@ type object struct {
 		NumberReady            int         `json:"numberReady"`
 		NumberAvailable        int         `json:"numberAvailable"`
 		UpdatedNumberScheduled int         `json:"updatedNumberScheduled"`
-		Active                 int         `json:"active"`
 		Succeeded              int         `json:"succeeded"`
 		Failed                 int         `json:"failed"`
 		Conditions             []condition `json:"conditions"`

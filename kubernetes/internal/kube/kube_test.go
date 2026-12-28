@@ -52,7 +52,8 @@ const overviewJSON = `{"items": [
   {"kind": "Service", "metadata": {"name": "api"}, "spec": {"type": "ClusterIP", "clusterIP": "10.0.0.1", "ports": [{"port": 80, "targetPort": 8080, "protocol": "TCP"}, {"port": 443, "targetPort": "https", "protocol": "TCP"}]}},
   {"kind": "Job", "metadata": {"name": "nightly-123", "ownerReferences": [{"kind": "CronJob", "name": "nightly"}]}, "status": {"succeeded": 1}},
   {"kind": "Job", "metadata": {"name": "seed"}, "spec": {"completions": 1}, "status": {"failed": 2}},
-  {"kind": "CronJob", "metadata": {"name": "nightly"}, "spec": {"schedule": "0 3 * * *", "suspend": true}}
+  {"kind": "Job", "metadata": {"name": "backup"}, "status": {"active": 1}},
+  {"kind": "CronJob", "metadata": {"name": "nightly"}, "spec": {"schedule": "0 3 * * *", "suspend": true}, "status": {"active": [{"kind": "Job", "name": "nightly-123"}]}}
 ]}`
 
 func TestParseOverview(t *testing.T) {
@@ -77,7 +78,7 @@ func TestParseOverview(t *testing.T) {
 	if len(ov.Services) != 1 || ov.Services[0].Ports[0].Target != "8080" || ov.Services[0].Ports[1].Target != "https" {
 		t.Errorf("services %+v", ov.Services)
 	}
-	if len(ov.Jobs) != 2 || ov.Jobs[0].Status != "suspended" || ov.Jobs[1].Status != "failed (2)" {
+	if len(ov.Jobs) != 3 || ov.Jobs[0].Status != "running" || ov.Jobs[1].Status != "suspended" || ov.Jobs[2].Status != "failed (2)" {
 		t.Errorf("jobs %+v", ov.Jobs)
 	}
 }
