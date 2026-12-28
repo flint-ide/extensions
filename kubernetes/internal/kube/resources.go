@@ -605,12 +605,14 @@ func ingress(o object) Ingress {
 }
 
 func jobStatus(o object) string {
+	var active int
+	_ = json.Unmarshal(o.Status.Active, &active)
 	completions := 1
 	if o.Spec.Completions != nil {
 		completions = *o.Spec.Completions
 	}
 	switch {
-	case o.Status.Active > 0:
+	case active > 0:
 		return "running"
 	case o.Status.Succeeded >= completions:
 		return "complete"

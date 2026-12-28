@@ -5,7 +5,7 @@ Shows Kubernetes clusters through `kubectl`: any context of your kubeconfig, wit
 | | |
 |---|---|
 | Id | `flint.kubernetes` |
-| Version | 0.3.0 |
+| Version | 0.3.1 |
 | Contract | 1, with webviews, tab views and terminal tabs (Flint with window/openTerminal) |
 | Permissions | `terminal`, `agent.ask` |
 | Starts | when its panel or a YAML tab is shown, its command runs, or an agent calls its tool |
